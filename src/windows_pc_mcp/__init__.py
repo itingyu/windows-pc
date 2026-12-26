@@ -1,3 +1,3 @@
-"""windows-pc-mcp — 一个 MCP 服务、一个端口、一个代码库/包：桌面（desktop_core）+ 浏览器（browser）。"""
+"""windows-pc-mcp — 一个 MCP 服务、一个端口、一个包：桌面工具（内联 Windows-MCP 0.8.5）+ browser 子包。"""
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

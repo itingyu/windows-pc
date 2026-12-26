@@ -5,7 +5,7 @@ from starlette.middleware import Middleware
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .desktop_core.infrastructure import (
+from .infrastructure import (
     AuthKeyMiddleware,
     IPAllowlistMiddleware,
     parse_ip_allowlist,

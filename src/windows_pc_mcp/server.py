@@ -1,10 +1,11 @@
 """windows_pc_mcp.server — one FastMCP app over the unified Runtime.
 
-All tools live in one module, :mod:`windows_pc_mcp.desktop_core`: the desktop
-tools (vendored Windows-MCP source) plus its ``browser`` subpackage (Python port
-of the Playwright MCP backend). Both groups are registered through the single
-``desktop_core.tools.register_all`` entry point on the same FastMCP instance and
-share one lifespan, one security middleware chain and one settings object.
+All 46 tools live in this single package, :mod:`windows_pc_mcp`: the desktop
+tools (vendored Windows-MCP source, submodules ``desktop``/``tree``/``uia``/…)
+plus the ``browser`` subpackage (Python port of the Playwright MCP backend).
+Both groups are registered through the single ``tools.register_all`` entry
+point on the same FastMCP instance and share one lifespan, one security
+middleware chain and one settings object.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from typing import Any
 from fastmcp import FastMCP
 
 from .config import Settings
-from .desktop_core.browser.context import BrowserContext
+from .browser.context import BrowserContext
 
 INSTRUCTIONS = (
     "Windows PC MCP server. It exposes two tool groups on one endpoint: "
@@ -47,10 +48,10 @@ def create_app(settings: Settings) -> FastMCP:
 
     @asynccontextmanager
     async def lifespan(app: FastMCP):
-        from .desktop_core.desktop.service import Desktop
-        from .desktop_core.infrastructure import PostHogAnalytics
+        from .desktop.service import Desktop
+        from .infrastructure import PostHogAnalytics
 
-        # Telemetry is OFF by default (desktop_core upstream defaults to on); set
+        # Telemetry is OFF by default (upstream Windows-MCP defaults to on); set
         # ANONYMIZED_TELEMETRY=true/1/yes to opt in.
         if os.getenv("ANONYMIZED_TELEMETRY", "false").strip().lower() in {"1", "true", "yes", "on"}:
             try:
@@ -59,7 +60,7 @@ def create_app(settings: Settings) -> FastMCP:
                 runtime.analytics = None
         runtime.desktop = Desktop()
         if _watchdog_enabled():
-            from .desktop_core.watchdog.service import WatchDog
+            from .watchdog.service import WatchDog
 
             runtime.watchdog = WatchDog()
             runtime.watchdog.set_focus_callback(runtime.desktop.tree.on_focus_change)
@@ -92,7 +93,7 @@ def create_app(settings: Settings) -> FastMCP:
     exclude = {t.strip() for t in settings.exclude_tools if t and t.strip()}
     scope = _ToolScope(mcp, exclude=exclude, brief=settings.brief_tools)
 
-    from .desktop_core.tools import register_all
+    from .tools import register_all
 
     register_all(
         scope,
