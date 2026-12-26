@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "windows-pc-mcp"
-version = "0.3.2"
+version = "0.3.3"
 description = "One unified Python MCP server for a Windows PC: desktop tools (desktop_core, from Windows-MCP) + browser tools (browser, Python port of Playwright MCP) in a single package and port."
 readme = "README.md"
 requires-python = ">=3.12"

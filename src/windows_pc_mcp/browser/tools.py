@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+import tempfile
+import time
 from typing import Any
+import uuid
 
 from fastmcp.utilities.types import Image
 from mcp.types import ToolAnnotations
@@ -17,6 +20,13 @@ from .errors import BrowserError
 
 _ACT = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
 _READ = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+
+
+def _auto_shot_path(typ: str) -> str:
+    ext = "jpg" if (typ or "").lower() in ("jpeg", "jpg") else "png"
+    d = Path(tempfile.gettempdir()) / "windows-pc-mcp-shots"
+    d.mkdir(parents=True, exist_ok=True)
+    return str(d / f"shot-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:5]}.{ext}")
 
 
 def register_browser_tools(mcp, get_context) -> None:
@@ -103,28 +113,43 @@ def register_browser_tools(mcp, get_context) -> None:
             return await tab.race_modal(tab.evaluate(function, target, element, filename, format))
 
     @mcp.tool(name="browser_take_screenshot",
-              description="Take a screenshot (png/jpeg) of the page or of the element at target. Returns the image, or saves "
-                          "to filename when given. fullPage/scale(css|device)/omitBackground supported.",
+              description="Take a screenshot of the page or of the element at target. Defaults are token-friendly: "
+                          "jpeg quality 60, max_width 1280, and the image is written to a temp file and only its path is "
+                          "returned (return_mode='file'). Pass return_mode='inline' to embed the image as content, or "
+                          "filename=... to save to a chosen path. fullPage/scale(css|device)/omitBackground supported.",
               annotations=_ACT)
-    async def browser_take_screenshot(target: str = "", element: str = "", type: str = "png", filename: str = "",
-                                      fullPage: bool = False, scale: str = "css",
-                                      omitBackground: bool = False) -> Image | str:
+    async def browser_take_screenshot(target: str = "", element: str = "", type: str = "jpeg", filename: str = "",
+                                      fullPage: bool = False, scale: str = "css", omitBackground: bool = False,
+                                      return_mode: str = "file", quality: int = 60,
+                                      max_width: int = 1280) -> Image | str:
+        typ = (type or "jpeg").lower()
+        mode = (return_mode or "file").lower()
+        save_to = filename
+        if not save_to and mode != "inline":
+            save_to = _auto_shot_path(typ)
         async with _locked() as (ctx, tab):
-            data = await tab.screenshot(target=target, element=element, shot_type=type, filename=filename,
-                                        full_page=fullPage, scale=scale, omit_background=omitBackground)
+            data = await tab.screenshot(target=target, element=element, shot_type=typ, filename=save_to,
+                                        full_page=fullPage, scale=scale, omit_background=omitBackground,
+                                        quality=quality, max_width=max_width)
         if isinstance(data, str):
+            if not filename and save_to:
+                data += " (return_mode=file default; pass return_mode=\"inline\" to embed the image)"
             return data
-        fmt = "jpeg" if (type or "").lower() in ("jpeg", "jpg") else "png"
+        fmt = "jpeg" if typ in ("jpeg", "jpg") else "png"
         return Image(data=data, format=fmt)
 
     @mcp.tool(name="browser_snapshot",
               description="Accessibility snapshot of the current page as YAML, with [ref=eN] markers for interactive elements. "
                           "Pass a ref/selector as target to snapshot only that subtree; depth limits the tree depth; "
-                          "boxes=true adds bounding boxes. Optional filename saves it.",
+                          "boxes=true adds bounding boxes. Output is clipped to max_chars (default 8000; 0 = unlimited). "
+                          "filename saves the complete snapshot to disk instead of returning it.",
               annotations=_READ)
-    async def browser_snapshot(target: str = "", filename: str = "", depth: int = -1, boxes: bool = False) -> str:
+    async def browser_snapshot(target: str = "", filename: str = "", depth: int = -1, boxes: bool = False,
+                               max_chars: int = 8000) -> str:
+        want_chars = 0 if filename else max_chars
         async with _locked() as (ctx, tab):
-            text = await tab.page_report("", snapshot=True, target=target, depth=depth, boxes=boxes)
+            text = await tab.page_report("", snapshot=True, target=target, depth=depth, boxes=boxes,
+                                         max_chars=want_chars, dedupe=False)
         if filename:
             Path(filename).write_text(text, encoding="utf-8")
             return f"Saved snapshot to {filename}"
@@ -188,19 +213,23 @@ def register_browser_tools(mcp, get_context) -> None:
             return await tab.find(text, regex)
 
     @mcp.tool(name="browser_console_messages",
-              description="Console messages of the current tab. level: error|warning|info|debug (each level includes more severe ones).",
+              description="Console messages of the current tab. level: error|warning|info|debug (each level includes more severe ones). "
+                          "Returns the last limit messages (default 50; 0 = all), collapses consecutive identical lines as (xN), "
+                          "and clips each message text to 500 chars.",
               annotations=_READ)
-    async def browser_console_messages(level: str = "info") -> str:
+    async def browser_console_messages(level: str = "info", limit: int = 50) -> str:
         async with _locked() as (ctx, tab):
-            return await tab.console_messages(level)
+            return await tab.console_messages(level, limit)
 
     @mcp.tool(name="browser_network_requests",
-              description="Network requests of the current tab since it was opened: '2. [GET] url (fetch) - 200'. "
-                          "static=true includes images/fonts/scripts/styles; filter is a regex on the URL.",
+              description="Network requests of the current tab since it was opened: '#2 [GET] url (fetch) - 200'. "
+                          "static=true includes images/fonts/scripts/styles; filter is a regex on the URL. "
+                          "Returns the last limit matching requests (default 30; 0 = all; filename saves the full list to disk).",
               annotations=_READ)
-    async def browser_network_requests(static: bool = False, filter: str = "", filename: str = "") -> str:
+    async def browser_network_requests(static: bool = False, filter: str = "", filename: str = "",
+                                       limit: int = 30) -> str:
         async with _locked() as (ctx, tab):
-            text = await tab.network_requests(static, filter)
+            text = await tab.network_requests(static, filter, 0 if filename else limit)
         if filename:
             Path(filename).write_text(text, encoding="utf-8")
             return f"Saved network log to {filename}"

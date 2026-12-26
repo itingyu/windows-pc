@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import io
 import json
 import os
 import re
+from pathlib import Path
 from typing import Any
 
 from playwright.async_api import (
@@ -28,6 +31,23 @@ from .errors import BrowserError
 
 _REF_RE = re.compile(r"^(?:f\d+)?e\d+$")
 _STATIC_TYPES = {"image", "font", "stylesheet", "script", "media"}
+
+# Responses from actions carry the page snapshot; keep it bounded by default.
+DEFAULT_SNAPSHOT_MAX_CHARS = int(os.getenv("WPC_SNAPSHOT_MAX_CHARS", "8000") or 0)
+ACTION_SNAPSHOTS = os.getenv("WPC_ACTION_SNAPSHOT", "1").lower() not in ("0", "false", "no")
+
+
+def _clip_snapshot(snap: str, max_chars: int) -> str:
+    """Trim a snapshot to max_chars on a line boundary (0 = no limit)."""
+    if not max_chars or len(snap) <= max_chars:
+        return snap
+    cut = snap.rfind("\n", 0, max_chars)
+    if cut < max_chars // 2:
+        cut = max_chars
+    kept = snap[:cut].rstrip()
+    return (kept + f"\n... [snapshot truncated: {cut} of {len(snap)} chars shown; "
+            "pass target=ref or depth to browser_snapshot to narrow, or max_chars=0 for full]")
+
 
 _CONSOLE_ORDER = {"debug": 0, "info": 1, "warning": 2, "error": 3}
 
@@ -48,6 +68,30 @@ def _compile_regex(pattern: str) -> re.Pattern:
         raise BrowserError(f"invalid regex {pattern!r}: {e}")
 
 
+def _shrink_image(data: bytes, typ: str, quality: int, max_width: int) -> tuple[bytes, str]:
+    """Downscale a screenshot when it is wider than max_width (Pillow optional at runtime)."""
+    dims = ""
+    try:
+        from PIL import Image as PILImage
+        with PILImage.open(io.BytesIO(data)) as im:
+            dims = f"{im.width}x{im.height}"
+            if max_width and im.width > max_width:
+                h = max(1, round(im.height * max_width / im.width))
+                im = im.resize((max_width, h))
+                out = io.BytesIO()
+                if typ == "jpeg":
+                    if im.mode not in ("RGB", "L"):
+                        im = im.convert("RGB")
+                    im.save(out, "JPEG", quality=max(1, min(100, int(quality))), optimize=True)
+                else:
+                    im.save(out, "PNG", optimize=True)
+                data = out.getvalue()
+                dims = f"{im.width}x{im.height}"
+    except Exception:
+        pass
+    return data, dims
+
+
 class Tab:
     def __init__(self, page: Page, owner: Any) -> None:
         self.page = page
@@ -61,6 +105,8 @@ class Tab:
         self.file_chooser: FileChooser | None = None
         self._dialog_event = asyncio.Event()
         self._chooser_event = asyncio.Event()
+        self._last_snap_hash: str | None = None
+        self._last_snap_clipped = False
 
         page.on("console", self._on_console)
         page.on("dialog", self._on_dialog)
@@ -251,18 +297,40 @@ class Tab:
             return await self.page.aria_snapshot(**{k: v for k, v in kw.items() if k in ("depth", "boxes")})
 
     async def page_report(self, result: str = "", *, snapshot: bool = True, target: str = "",
-                          depth: int = -1, boxes: bool = False) -> str:
-        """Compose: <result> + ### Page - URL/Title + optional ### Page Snapshot yaml."""
+                          depth: int = -1, boxes: bool = False, max_chars: int | None = None,
+                          dedupe: bool = True) -> str:
+        """Compose: <result> + ### Page - URL/Title + optional ### Page Snapshot yaml.
+
+        Action responses (dedupe=True) clip the snapshot to WPC_SNAPSHOT_MAX_CHARS (default 8000),
+        collapse an identical repeat into "unchanged", and can skip snapshots entirely with
+        WPC_ACTION_SNAPSHOT=0. Explicit browser_snapshot calls pass dedupe=False/max_chars.
+        """
         lines: list[str] = []
         if result:
             lines += [result.strip(), ""]
         lines += ["### Page", f"- Page URL: {self.page.url}", f"- Page Title: {await self.title()}"]
+        if snapshot and dedupe and not ACTION_SNAPSHOTS:
+            snapshot = False
         if snapshot:
+            limit = DEFAULT_SNAPSHOT_MAX_CHARS if max_chars is None else max_chars
             try:
                 snap = await self.aria_snapshot(target=target, depth=depth, boxes=boxes)
+                digest = hashlib.sha1(snap.encode("utf-8", "replace")).hexdigest()
+                full_page = not target and depth == -1 and not boxes
+                if dedupe and full_page and self._last_snap_hash == digest:
+                    if self._last_snap_clipped:
+                        snap_out = ("(unchanged since the previous snapshot, which was clipped; refs beyond that clip "
+                                    "are not shown — call browser_snapshot with target=ref/depth for them)")
+                    else:
+                        snap_out = "(unchanged since the previous snapshot; refs above remain valid)"
+                else:
+                    if full_page:
+                        self._last_snap_hash = digest
+                        self._last_snap_clipped = bool(limit and len(snap.strip()) > limit)
+                    snap_out = _clip_snapshot(snap.strip(), limit)
             except Exception as e:
-                snap = f"(snapshot failed: {e})"
-            lines += ["- Page Snapshot:", "```yaml", snap.strip(), "```"]
+                snap_out = f"(snapshot failed: {e})"
+            lines += ["- Page Snapshot:", "```yaml", snap_out, "```"]
         return "\n".join(lines)
 
     async def wait_for_completion(self) -> None:
@@ -397,13 +465,21 @@ class Tab:
 
     async def screenshot(self, target: str = "", element: str = "", shot_type: str = "png",
                          filename: str = "", full_page: bool = False,
-                         scale: str = "css", omit_background: bool = False) -> bytes | str:
+                         scale: str = "css", omit_background: bool = False,
+                         quality: int = 60, max_width: int = 1280) -> bytes | str:
         typ = (shot_type or "png").lower()
+        if typ == "jpg":
+            typ = "jpeg"
         if typ not in ("png", "jpeg"):
             typ = "png"
+        try:
+            # Screenshots of a background tab in Chrome can hang; bring it to front first.
+            await self.page.bring_to_front()
+        except Exception:
+            pass
         kw: dict[str, Any] = {"type": typ, "timeout": 15000}
-        if filename:
-            kw["path"] = filename
+        if typ == "jpeg":
+            kw["quality"] = max(1, min(100, int(quality)))
         if target:
             data = await self.target_locator(target).screenshot(**{k: v for k, v in kw.items() if k != "full_page"})
         else:
@@ -414,8 +490,11 @@ class Tab:
             if scale == "device":
                 kw["scale"] = "device"
             data = await self.page.screenshot(**kw)
+        data, dims = _shrink_image(data, typ, quality, max_width)
         if filename:
-            return f"Screenshot saved to {filename}"
+            Path(filename).write_bytes(data)
+            size_note = f", {dims}" if dims else ""
+            return f"Screenshot saved to {filename} ({len(data)} bytes{size_note})"
         return data
 
     async def wait_for(self, time: float = 0, text: str = "", text_gone: str = "") -> str:
@@ -527,7 +606,7 @@ class Tab:
             blocks.append("\n".join(lines[lo:hi]))
         return f"Found {len(hits)} match(es):\n\n" + "\n\n---\n\n".join(blocks)
 
-    async def console_messages(self, level: str = "info") -> str:
+    async def console_messages(self, level: str = "info", limit: int = 50) -> str:
         order = {"debug": 0, "info": 1, "warning": 2, "error": 3}
         lvl = (level or "info").lower()
         if lvl == "warn":
@@ -549,13 +628,35 @@ class Tab:
         picked = [m for m in self.console if severity(m["type"]) >= min_sev]
         if not picked:
             return f"(no console messages at level {lvl!r} or more severe)"
-        lines = []
-        for m in picked[-100:]:
+        total = len(picked)
+        shown = picked[-int(limit):] if limit and int(limit) > 0 else picked
+        lines: list[str] = []
+        if len(shown) < total:
+            lines.append(f"(showing last {len(shown)} of {total} console messages; pass limit=0 for all)")
+        prev = None
+        count = 0
+
+        def flush() -> None:
+            nonlocal prev, count
+            if prev is not None:
+                lines.append(prev + (f" (x{count})" if count > 1 else ""))
+            prev, count = None, 0
+
+        for m in shown:
+            text = m["text"]
+            if len(text) > 500:
+                text = text[:500] + f"…(+{len(text) - 500} chars)"
             where = f" ({m.get('url')}:{m.get('line')})" if m.get("url") else ""
-            lines.append(f"[{m['type']}] {m['text']}{where}")
+            line = f"[{m['type']}] {text}{where}"
+            if line == prev:
+                count += 1
+            else:
+                flush()
+                prev, count = line, 1
+        flush()
         return "\n".join(lines)
 
-    async def network_requests(self, static: bool = False, filter: str = "") -> str:
+    async def network_requests(self, static: bool = False, filter: str = "", limit: int = 30) -> str:
         rx = _compile_regex(filter) if filter else None
         out = []
         for e in self.requests:
@@ -570,8 +671,18 @@ class Tab:
                 st = f"FAILED ({e['failure']})"
             else:
                 st = "PENDING"
-            out.append(f"#{e['index']} [{e['method']}] {e['url']} ({e.get('resource_type', '')}) - {st}")
-        return "\n".join(out) or "(no network requests)"
+            url = e["url"]
+            if len(url) > 300:
+                url = url[:300] + "…"
+            out.append(f"#{e['index']} [{e['method']}] {url} ({e.get('resource_type', '')}) - {st}")
+        if not out:
+            return "(no network requests)"
+        total = len(out)
+        if limit and int(limit) > 0 and total > int(limit):
+            shown = out[-int(limit):]
+            return (f"(showing last {len(shown)} of {total} matching requests; pass limit=0 for all)\n"
+                    + "\n".join(shown))
+        return "\n".join(out)
 
     async def network_request(self, index: int, part: str = "") -> str:
         entry = next((e for e in self.requests if e["index"] == index), None)

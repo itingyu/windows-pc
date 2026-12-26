@@ -94,7 +94,7 @@ curl.exe -sS -o NUL -w "%{http_code}\n" http://127.0.0.1:8931/mcp   # 401（无�
 |:--|:--|
 | `browser_navigate` | `url` |
 | `browser_navigate_back` | 后退 |
-| `browser_snapshot` | ARIA 快照（Playwright `aria_snapshot(mode="ai")`，带 `[ref=e3]` / `[ref=f1e15]`）；`target`(ref/selector)、`depth`、`boxes`、`filename` |
+| `browser_snapshot` | ARIA 快照（Playwright `aria_snapshot(mode="ai")`，带 `[ref=e3]` / `[ref=f1e15]`）；`target`(ref/selector)、`depth`、`boxes`、`max_chars`（默认 8000，0=不限）、`filename`（落盘完整快照） |
 | `browser_click` | `target`(ref/selector)、`element`、`doubleClick`、`button`、`modifiers` |
 | `browser_type` | `target`、`text`、`element`、`submit`、`slowly` |
 | `browser_fill_form` | `fields: [{name, type: textbox/checkbox/radio/combobox/slider, target, value}]` |
@@ -102,7 +102,7 @@ curl.exe -sS -o NUL -w "%{http_code}\n" http://127.0.0.1:8931/mcp   # 401（无�
 | `browser_hover` / `browser_drag` | `target` / `startTarget,endTarget`（+ `element` 描述） |
 | `browser_press_key` | `key` |
 | `browser_evaluate` | `function`（JS 函数）、可选 `target`、`element`、`filename`、`format` |
-| `browser_take_screenshot` | `target`、`type`(png/jpeg)、`filename`、`fullPage`、`scale`、`omitBackground` → 返回 image |
+| `browser_take_screenshot` | `target`、`type`(默认 jpeg，另 png)、`quality`(60)、`max_width`(1280)、`return_mode`(`file` 默认，只回路径；`inline` 才内联 image)、`filename`、`fullPage`、`scale`、`omitBackground` |
 | `browser_wait_for` | `time`(秒)、`text`、`textGone` |
 | `browser_tabs` | `action: list/new/select/close`、`index`、`url` |
 | `browser_close` | 关闭当前标签页 |
@@ -112,8 +112,8 @@ curl.exe -sS -o NUL -w "%{http_code}\n" http://127.0.0.1:8931/mcp   # 401（无�
 | `browser_file_upload` | `paths[]`（在 file chooser 弹出后） |
 | `browser_drop` | `target`、`paths[]`、`data`（把文件/数据拖进目标元素） |
 | `browser_find` | `text` / `regex`：在 ARIA 快照里找并截取上下文 |
-| `browser_console_messages` | `level` |
-| `browser_network_requests` | `static`(默认隐藏静态资源)、`filter`(正则)、`filename` |
+| `browser_console_messages` | `level`、`limit`（默认 50，0=全部；连续重复折叠 `(xN)`，单条文本截 500 字符） |
+| `browser_network_requests` | `static`(默认隐藏静态资源)、`filter`(正则)、`limit`（默认 30，0=全部）、`filename`（保存完整列表） |
 | `browser_network_request` | `index`、`part`(request/response/body/all)、`filename` |
 | `browser_run_code_unsafe` | `code`：`async def` 函数体（可用 `page`、`context`，`return` 返回） |
 
@@ -122,7 +122,9 @@ curl.exe -sS -o NUL -w "%{http_code}\n" http://127.0.0.1:8931/mcp   # 401（无�
 - **模态状态**：出现 JS dialog / file chooser 时，触发它的动作会**立即返回** `### Modal state`（不再等 8 秒超时），其它工具报 `Tool blocked: a alert dialog is open…`；处理 `browser_handle_dialog` / `browser_file_upload` 后恢复。
 - **网络/控制台**：每个 Tab 用 `page.on("request"/"response"/"requestfailed"/"console")` 记录，均最多 1000 条（网络条目用 `id(request)` 字典 O(1) 查找，满后挤掉最旧）；`network_request(part="body")` 拉响应正文前 5000 字符，`Content-Length > 1 MB` 直接跳过。
 - **串行化**：所有 `browser_*` 调用经 `BrowserContext.lock` 排队执行（多会话/并发调用不会抢同一 Tab）；对话框/文件选择器期间 `browser_tabs`/`browser_resize`/`browser_close` 也会被守卫拦截。
-- 浏览器工具实现在 `browser/tab.py`（动作）与 `browser/context.py`（连接/标签页）；每个动作末尾自动附上最新页面快照。
+- 浏览器工具实现在 `browser/tab.py`（动作）与 `browser/context.py`（连接/标签页）；每个动作末尾自动附上最新页面快照，但快照默认裁剪到 8000 字符（环境变量 `WPC_SNAPSHOT_MAX_CHARS` 可调，`0` 不限），与上一份完全相同时只回 `(unchanged since the previous snapshot; refs above remain valid)`。
+- `WPC_ACTION_SNAPSHOT=0` 可关掉动作后自动快照（需要时自己调 `browser_snapshot`）；`browser_snapshot(max_chars=0)` 或 `filename` 取完整快照。
+- 默认输出面向省 token：截图落盘 JPEG 60/最长边 1280（`return_mode="inline"` 才进上下文）、console 取最后 50 条、network 取最后 30 条。
 - `browser_fill_form` 的 `slider` 用 `evaluate` 设值并派发 `input`/`change`；关闭非当前标签页不会切走当前标签页。
 
 ## 安全
