@@ -1,55 +1,48 @@
 ---
 name: windows-pc
-description: "操控 Windows 台式机（desktop-cr0ou09 / 100.64.0.4）的桌面、原生应用和 Chrome 浏览器。桌面/应用：读界面树、点控件、键鼠、开关应用、截屏、剪贴板、进程、PowerShell、注册表（Windows-MCP 服务 windows-mcp）；浏览器：打开网页、点击、填表、截图、控制台/网络（Playwright MCP 服务 playwright-win）。触发词：Windows 桌面、操作电脑桌面、电脑上点一下、电脑键鼠、打开电脑上的应用、电脑截屏、看电脑屏幕、windows-mcp、Snapshot、Click、Windows 浏览器、电脑浏览器、在电脑上打开网页、chrome 操作、playwright-win、浏览器截图。"
-version: 1.2.0
+description: "操控 Windows 台式机（desktop-cr0ou09 / 100.64.0.4）的桌面、原生应用和 Chrome 浏览器：统一 MCP 服务 windows-pc（http://100.64.0.4:8931/mcp，Bearer）。桌面/应用用 windows-mcp 工具（Snapshot 读 UIA 树、Click、Type、Screenshot、App、PowerShell、Clipboard、Registry…），网页用 browser_* 工具（browser_navigate、browser_snapshot、browser_click、browser_take_screenshot…）。触发词：Windows 桌面、电脑上点一下、电脑键鼠、打开电脑上的应用、电脑截屏、看电脑屏幕、windows-mcp、windows-pc、Windows 浏览器、电脑浏览器、browser_navigate、browser_snapshot…"
+version: 2.0.0
 ---
 
-# Windows 台式机操控：桌面/应用 + Chrome 浏览器
+# windows-pc（统一 MCP，端口 8931）
 
-两个 MCP 都跑在 Windows 的登录桌面会话（session 1），仓库见 `windows-pc`。**先选对工具**：管整个桌面、原生应用、键鼠、进程 > `windows-mcp`；只管 Chrome 里的网页 > `playwright-win`。
+一个 FastMCP 进程 = 桌面工具（windows-mcp 0.8.5 的 20 个）+ 浏览器工具（本包 Playwright 的 14 个 `browser_*`）。**一个 URL、一个 Bearer**。
 
-## 服务一览
+- MCP：`http://100.64.0.4:8931/mcp`，Header `Authorization: Bearer <key>`
+- 管理：计划任务 `MinisWindowsPC`（`/it` 登录自启，桌面会话）；重启 `schtasks /run /tn MinisWindowsPC`
+- 数据目录：`H:\Users\itingyu\windows-pc\`：`key.txt`（Bearer）、`server.log`
+- Chrome：CDP `127.0.0.1:9222`，独立 profile；`start.ps1` 负责拉起，服务也能自动拉起
+- 另一台机/运维：`aliyun1-ops` 的 `ssh-hosts.sh run win '<ps>'`；装/改用仓库 `H:\Users\itingyu\repos\windows-pc`（`uv tool install`）
 
-| 服务 | 地址 | 用途 | 目录 / 任务 |
-|:--|:--|:--|:--|
-| `windows-mcp` | `http://<host>:8933/mcp`（Bearer 令牌，IP 白名单 100.64.0.0/10） | 桌面 + 原生应用（20 工具） | `%USERPROFILE%\windows-mcp\`，任务 `MinisWindowsMCP` |
-| `playwright-win` | `http://<host>:8931/mcp` | Chrome 网页自动化（Playwright） | `%USERPROFILE%\playwright-mcp\`，任务 `MinisPlaywrightMCP` |
-| Chrome（CDP 127.0.0.1:9222） | 独立 profile `playwright-mcp\profile` | 给 Playwright 用 | 由 `start-playwright-mcp.ps1` 启动 |
+## 选工具（先判断目标）
 
-命令：`minis-mcp-cli tools windows-mcp`、`minis-mcp-cli call windows-mcp Snapshot '{}'`；`minis-mcp-cli call playwright-win browser_navigate '{"url":"..."}'`。
+| 要做的事 | 用 |
+|:--|:--|
+| 看/点网页、填表单、开网址、网页截图 | `browser_*`（服务内 Playwright → 那个 Chrome 窗口） |
+| 桌面、任务栏、资源管理器、任意原生应用、启动/杀进程、注册表、剪贴板 | windows-mcp 工具（`Snapshot`、`Click`、`Type`、`App`、`PowerShell`…） |
 
-## A. 桌面与应用（windows-mcp）
+## 浏览器 `browser_*`（14 个）
 
-20 个工具：`App`（launch/switch/resize）、`DisplayInventory`、`Snapshot`（UIA 界面树文本）、`Screenshot`、`Click`、`Type`、`Scroll`、`Move`、`Shortcut`、`Wait`、`WaitFor`、`Scrape`、`MultiSelect`、`MultiEdit`、`Clipboard`、`Process`、`PowerShell`、`Registry`、`Notification`、`FileSystem`。
+- 流程：`browser_navigate(url)` → `browser_snapshot()`（拿 `ref`：`[e3] button "登录"`）→ `browser_click(ref="e3")` / `browser_type(ref, text, submit)` → 再 snapshot。
+- **ref 是快照时打到元素上的 `data-winpc-ref`**，页面跳转/刷新/新快照后旧 ref 失效 → 报错就重新 `browser_snapshot`。
+- `browser_snapshot(include_text=true)` 附带正文（读内容用）；`browser_take_screenshot(full_page, ref)` 返回 PNG 图片（会进上下文，省着用）。
+- `browser_fill_form(fields=[{"ref":"e1","value":"..."}])` 批量填；`browser_select_option(ref, values=[...])` 下拉；`browser_hover / browser_press_key / browser_evaluate(function) / browser_wait_for(time_seconds|text|text_gone) / browser_navigate_back`。
+- 标签页：`browser_tabs`：`action=list|new|select|close`，`index`（从 0 起）、`new` 可带 `url`；`browser_navigate(new_tab=true)` 也可开新页。
+- `browser_console_messages(limit)` 看控制台；`alert/confirm` 会被自动 dismiss，文字记在 snapshot 末尾的 `### Last dialog`。
+- 无头脚本不用它——直接用 `shell_execute` + curl/httpx。
 
-- **定位优先用 `Snapshot`**（纯文本 UIA 树，按 name/role 找控件再 `Click`）；`Screenshot` 会把图塞进上下文（默认上限 1920×1080），只在必须看画面时用，可传 `region`/`display` 缩小。
-- `Snapshot` 太大时传 `region`、`display`、`max_tree_elements`。
-- 输入类工具（Click/Type/Scroll/Move/Shortcut/MultiSelect/MultiEdit、App 的 switch/resize）在版本放开控制权闸门后受其管辖（默认 relaxed、空闲 10s）；PowerShell/launch/kill/Clipboard 写按更严策略。
-- 坐标是物理像素（本机 2560×1600，DPI 144，缩放 1.5）；多显示器用 `DisplayInventory`。
-- Chrome 窗口的 UIA 树很碎（中文按字拆），浏览器别用 Snapshot，改用 `playwright-win`。
-- UIA 遍历卡死某应用时，用环境变量 `WINDOWS_MCP_EXCLUDE_PROCESSES` 排除它再重启任务。
-- 首次启动/首次调用慢几秒（加载 UIA）。无令牌访问 401；令牌在 `%USERPROFILE%\windows-mcp\key.txt`，客户端 header 为 `Authorization: Bearer <key>`。
-- 可执行：`%USERPROFILE%\.local\bin\windows-mcp.exe`（`uv tool install windows-mcp` 0.8.5）。
+## 桌面 windows-mcp 工具（20 个）
 
-## B. 浏览器（playwright-win）
+`App, DisplayInventory, FileSystem, PowerShell, Snapshot, Screenshot, Click, Type, Scroll, Move, Shortcut, Wait, WaitFor, Scrape, MultiSelect, MultiEdit, Clipboard, Process, Notification, Registry`
 
-- Playwright MCP 通过 `--cdp-endpoint http://127.0.0.1:9222` 连接 `start-playwright-mcp.ps1` 启动的 Chrome（独立 profile，网站登录态在这个 profile 里）。
-- `--allowed-hosts` 必须写「host:port」（如 `100.64.0.4:8931`），否则 Host 校验 403。Chrome 的 CDP 端口只绑 127.0.0.1。
-- 手动关掉该 Chrome 窗口后 MCP 也断，要整任务重启（脚本会先清旧 Chrome/node 再起全套）。
+- 定位：`Snapshot` 读 UI Automation 树（文本、轻）；`Screenshot` 截图进上下文（只在真需要看画面时用）；`Click/Type` 优先按 Snapshot 里的元素/坐标。
+- `Type` 中文别逐字符打：`Clipboard` 写入后 `Shortcut` Ctrl+V。
+- `PowerShell` 工具做批量/查状态；长脚本仍走 `shell_execute` ssh（`/it` 会话限制见坑）。
+- 策略：默认 loose（直接点/输入）；`PowerShell`、`App launch`、kill 等要更谨慎，先确认用户意图。
 
-## 管理
+## 常见坑
 
-```powershell
-schtasks /end /tn MinisWindowsMCP;      schtasks /run /tn MinisWindowsMCP
-schtasks /end /tn MinisPlaywrightMCP;   schtasks /run /tn MinisPlaywrightMCP
-Get-Content $env:USERPROFILE\windows-mcp\server.log -Tail 15
-Get-Content $env:USERPROFILE\playwright-mcp\server.log -Tail 20
-Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in 9222,8931,8933 }
-```
-
-从别的机器运维时经 ssh（`aliyun1-ops` 的 `ssh-hosts.sh run win '…'`）。
-
-## 坑
-
-- 两个服务都必须跑在用户交互会话（`/it` 计划任务，登录自启）；SSH 的 session 0 看不到桌面。
-- 防火墙只放行 100.64.0.0/10 的 8931、8933。
+- **会话**：服务和 Chrome 都跑在登录桌面会话（`/it` 计划任务）。ssh 的 session 0 看不到桌面，GUI 操作会失败或空结果。
+- **Chrome**：CDP 只绑 `127.0.0.1:9222`（对 tailnet 不开放）；别用日常 Chrome 的 profile 起调试端口；这个 profile 是独立的，网站要登录一次。
+- **鉴权**：无 Bearer 夹带 401 正常；403 是 IP 白名单（`--ip-allowlist 100.64.0.0/10`）。key 在 `H:\Users\itingyu\windows-pc\key.txt`。
+- 服务挂了看 `H:\Users\itingyu\windows-pc\server.log`；`schtasks /end`+`/run` 重启；Chrome 被关掉会被 `start.ps1` 重新拉起。

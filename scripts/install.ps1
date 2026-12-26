@@ -1,72 +1,65 @@
-# windows-pc · one-shot installer (Windows, run in an elevated PowerShell)
-#
-#   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-#
-# Options: -BindHost 100.64.0.4  -PortPlaywright 8931  -PortWindows 8933
-#          -AllowCidr 100.64.0.0/10  -SkipInstall  -SkipTasks
+<#
+  windows-pc-mcp · install.ps1
+  - installs this repo as a uv tool (console script: windows-pc-mcp)
+  - registers scheduled task "MinisWindowsPC" (logon, interactive desktop session)
+  - adds a firewall rule: TCP <Port> inbound only from <AllowCidr>
+  Run in an elevated PowerShell:
+    powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+#>
 param(
   [string]$BindHost = '100.64.0.4',
-  [int]$PortPlaywright = 8931,
-  [int]$PortWindows = 8933,
+  [int]$Port = 8931,
   [string]$AllowCidr = '100.64.0.0/10',
+  [string]$RepoPath = '',
   [switch]$SkipInstall,
   [switch]$SkipTasks
 )
-
 $ErrorActionPreference = 'Stop'
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$startPw  = Join-Path $here 'start-playwright-mcp.ps1'
-$startWin = Join-Path $here 'start-windows-mcp.ps1'
+if (-not $RepoPath) { $RepoPath = Split-Path -Parent $PSScriptRoot }
+$startScript = Join-Path $RepoPath 'scripts\start.ps1'
+if (-not (Test-Path $startScript)) { throw "start.ps1 not found: $startScript" }
 
 if (-not $SkipInstall) {
-  $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
-  if (-not $npm) { throw 'node/npm not found — install Node.js 20+ first' }
-  Write-Host '== npm i -g @playwright/mcp'
-  & $npm.Source i -g @playwright/mcp
-  if ($LASTEXITCODE -ne 0) { throw 'npm install @playwright/mcp failed' }
-
   $py = Get-Command python -ErrorAction SilentlyContinue
   if (-not $py) { $py = Get-Command python3 -ErrorAction SilentlyContinue }
-  if (-not $py) { throw 'python not found — install Python 3.10+ first' }
+  if (-not $py) { throw 'Python 3.12+ not found (a windows-mcp dependency).' }
 
   $uvPath = $null
   $uvCmd = Get-Command uv -ErrorAction SilentlyContinue
   if ($uvCmd) { $uvPath = $uvCmd.Source }
   if (-not $uvPath) {
-    Write-Host '== pip install uv'
-    & $py.Source -m pip install --quiet -U uv
-    $cands = @(
-      (Join-Path (Split-Path $py.Source) 'Scripts\uv.exe'),
-      (Get-ChildItem "$env:APPDATA\Python\*\Scripts\uv.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-    )
-    foreach ($c in $cands) { if ($c -and (Test-Path $c)) { $uvPath = $c; break } }
+    $direct = Join-Path (Split-Path $py.Source) 'Scripts\uv.exe'
+    if (Test-Path $direct) { $uvPath = $direct }
   }
-  if (-not $uvPath) { throw 'uv not found — install uv (https://docs.astral.sh/uv/) then re-run with -SkipInstall' }
+  if (-not $uvPath) {
+    "== pip install uv"
+    & $py.Source -m pip install --quiet -U uv
+    $cands = @((Join-Path (Split-Path $py.Source) 'Scripts\uv.exe'))
+    $cands += @(Get-ChildItem "$env:APPDATA\Python\*\Scripts\uv.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    $uvPath = ($cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1)
+  }
+  if (-not $uvPath) { throw 'uv not found. Install uv: https://docs.astral.sh/uv/' }
 
-  Write-Host '== uv tool install windows-mcp'
-  & $uvPath tool install --force windows-mcp
-  if ($LASTEXITCODE -ne 0) { throw 'uv tool install windows-mcp failed' }
+  "== uv tool install $RepoPath"
+  & $uvPath tool install --force $RepoPath
+  if ($LASTEXITCODE -ne 0) { throw 'uv tool install failed' }
 }
 
 if (-not $SkipTasks) {
-  Write-Host '== register scheduled tasks (logon, interactive desktop session)'
-  $tr1 = 'powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $startPw + '"'
-  $tr2 = 'powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $startWin + '"'
-  & schtasks /create /tn MinisPlaywrightMCP /tr $tr1 /sc onlogon /it /f
-  & schtasks /create /tn MinisWindowsMCP   /tr $tr2 /sc onlogon /it /f
+  "== scheduled task MinisWindowsPC (at logon, interactive session)"
+  $tr = 'powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $startScript + '"'
+  & schtasks /create /tn MinisWindowsPC /tr $tr /sc onlogon /it /f
 
-  Write-Host "== firewall: allow $AllowCidr -> TCP $PortPlaywright, $PortWindows"
-  & netsh advfirewall firewall delete rule name="MinisPlaywrightMCP" | Out-Null
-  & netsh advfirewall firewall delete rule name="MinisWindowsMCP"   | Out-Null
-  & netsh advfirewall firewall add rule name="MinisPlaywrightMCP" dir=in action=allow protocol=TCP localport=$PortPlaywright remoteip=$AllowCidr | Out-Null
-  & netsh advfirewall firewall add rule name="MinisWindowsMCP"   dir=in action=allow protocol=TCP localport=$PortWindows   remoteip=$AllowCidr | Out-Null
+  "== firewall: TCP $Port inbound from $AllowCidr only"
+  & netsh advfirewall firewall delete rule name="MinisWindowsPC" | Out-Null
+  & netsh advfirewall firewall add rule name="MinisWindowsPC" dir=in action=allow protocol=TCP localport=$Port remoteip=$AllowCidr | Out-Null
 
-  Write-Host '== run tasks'
-  & schtasks /run /tn MinisPlaywrightMCP
-  & schtasks /run /tn MinisWindowsMCP
+  "== start"
+  & schtasks /run /tn MinisWindowsPC
 }
 
-Write-Host ''
-Write-Host 'Done.'
-Write-Host "Playwright MCP : http://${BindHost}:$PortPlaywright/mcp"
-Write-Host "Windows-MCP    : http://${BindHost}:$PortWindows/mcp   (Bearer key: %USERPROFILE%\windows-mcp\key.txt)"
+""
+"Done."
+"MCP endpoint : http://${BindHost}:${Port}/mcp   (Authorization: Bearer <key>)"
+"Key file     : $env:USERPROFILE\windows-pc\key.txt   (created by start.ps1)"
+"Log          : $env:USERPROFILE\windows-pc\server.log"

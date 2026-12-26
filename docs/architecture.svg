@@ -1,151 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Noto Sans SC',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="800" viewBox="0 0 1400 800" font-family="'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">
 <defs>
-  <marker id="ahBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker>
-  <marker id="ahGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16A34A"/></marker>
-  <marker id="ahAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#D97706"/></marker>
-  <marker id="ahPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker>
-  <marker id="ahGray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker>
+  <marker id="ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker>
+  <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16A34A"/></marker>
+  <marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#D97706"/></marker>
+  <marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker>
 </defs>
-<rect width="1600" height="1120" fill="#F5F8FC"/>
+<rect width="1400" height="800" fill="#F5F8FC"/>
+<text x="40" y="42" font-size="24" font-weight="700" fill="#0F172A">windows-pc-mcp — 单服务双工具组（Python · 端口 8931）</text>
+<text x="40" y="66" font-size="13" fill="#64748B">一个 FastMCP 进程 = 桌面 20 工具（windows-mcp 0.8.5）+ 浏览器 14 个 browser_* 工具（Playwright over CDP）· 2026-12-26</text>
 
-<text x="40" y="46" font-size="26" font-weight="700" fill="#0F172A">两个 Windows MCP：源码结构与技术架构</text>
-<text x="40" y="70" font-size="13" fill="#64748B">手机 Minis（MCP 客户端）→ Tailscale tailnet → Windows 登录桌面会话 session 1</text>
-<text x="1560" y="46" text-anchor="end" font-size="12" fill="#94A3B8">2026-12-26 · 以本机已装版本为准</text>
+<rect x="40" y="100" width="300" height="130" rx="12" fill="#EEF4FF" stroke="#5B8DEF" stroke-width="1.5"/>
+<text x="60" y="128" font-size="15" font-weight="700" fill="#1E3A8A">MCP 客户端（Minis 等）</text>
+<text x="60" y="152" font-size="12" fill="#334155">POST http://100.64.0.4:8931/mcp</text>
+<text x="60" y="172" font-size="12" fill="#334155">Authorization: Bearer &lt;key&gt;</text>
+<text x="60" y="192" font-size="12" fill="#475569">桌面工具/浏览器工具同一会话</text>
+<line x1="340" y1="165" x2="416" y2="165" stroke="#2563EB" stroke-width="2.5" marker-end="url(#ab)"/>
+<text x="376" y="153" font-size="11.5" font-weight="700" fill="#1E40AF">HTTP</text>
+<text x="376" y="184" font-size="11.5" fill="#64748B">/mcp</text>
 
-<!-- 手机 -->
-<rect x="40" y="88" width="720" height="150" rx="14" fill="#EEF4FF" stroke="#5B8DEF" stroke-width="1.5"/>
-<text x="60" y="118" font-size="16" font-weight="700" fill="#1E3A8A">手机 · Minis App（Android）</text>
-<rect x="60" y="130" width="200" height="46" rx="8" fill="#DBEAFE"/>
-<text x="160" y="150" text-anchor="middle" font-size="13" font-weight="600" fill="#1E3A8A">Agent 工具循环</text>
-<text x="160" y="167" text-anchor="middle" font-size="11.5" fill="#475569">工具调用 → 结果回填</text>
-<line x1="266" y1="153" x2="302" y2="153" stroke="#2563EB" stroke-width="2" marker-end="url(#ahBlue)"/>
-<rect x="310" y="130" width="430" height="46" rx="8" fill="#DBEAFE"/>
-<text x="325" y="150" font-size="13" font-weight="600" fill="#1E3A8A">MCP 客户端 · Streamable HTTP</text>
-<text x="325" y="167" font-size="11" fill="#475569">Bearer 令牌 · mcp-session-id · tools/call</text>
-<text x="60" y="205" font-size="11.5" fill="#475569">servers.json：playwright-win → http://100.64.0.4:8931/mcp ； windows-mcp → http://100.64.0.4:8933/mcp</text>
-<text x="60" y="225" font-size="11.5" fill="#475569">技能 windows-pc：按需选桌面（windows-mcp）或网页（playwright-win）</text>
+<rect x="420" y="100" width="940" height="480" rx="14" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="440" y="128" font-size="16" font-weight="700" fill="#1E3A8A">windows-pc-mcp 0.1.0 · Python · FastMCP streamable-http · 监听 100.64.0.4:8931</text>
+<text x="440" y="148" font-size="11.5" fill="#475569">AuthKeyMiddleware(Bearer) + IPAllowlistMiddleware(100.64.0.0/10) —— 复用 windows-mcp 的 HTTP 中间件</text>
 
-<!-- 图例 -->
-<rect x="1090" y="88" width="470" height="150" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
-<text x="1110" y="116" font-size="14" font-weight="700" fill="#334155">图例</text>
-<line x1="1110" y1="138" x2="1160" y2="138" stroke="#2563EB" stroke-width="2" marker-end="url(#ahBlue)"/>
-<text x="1172" y="142" font-size="12" fill="#334155">运行链路：MCP 请求 / 工具调用</text>
-<line x1="1110" y1="164" x2="1160" y2="164" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ahGray)"/>
-<text x="1172" y="168" font-size="12" fill="#334155">管理链路：计划任务 / ssh / 日志</text>
-<text x="1110" y="200" font-size="11.5" fill="#64748B">工具数：Playwright MCP 25 个 · Windows-MCP 20 个（实测）</text>
-<text x="1110" y="220" font-size="11.5" fill="#64748B">旧的实时截图服务（8932）与浮窗已下线，不在图中</text>
+<rect x="440" y="160" width="440" height="190" rx="10" fill="#EFF6FF" stroke="#2563EB"/>
+<text x="456" y="184" font-size="13" font-weight="700" fill="#1E3A8A">桌面工具 · 20 个（依赖 windows-mcp 0.8.5）</text>
+<text x="456" y="208" font-size="11.5" fill="#334155">工厂：windows_mcp.__main__._build_mcp()</text>
+<text x="456" y="228" font-size="11.5" fill="#334155">注册：tools.register_all(mcp) + lifespan（desktop/ 等单例）</text>
+<text x="456" y="252" font-size="11.5" fill="#334155">Snapshot · Screenshot · Click · Type · Scroll · Move</text>
+<text x="456" y="272" font-size="11.5" fill="#334155">Shortcut · Wait · WaitFor · Scrape · MultiSelect · MultiEdit</text>
+<text x="456" y="292" font-size="11.5" fill="#334155">App · DisplayInventory · FileSystem · PowerShell</text>
+<text x="456" y="312" font-size="11.5" fill="#334155">Clipboard · Process · Notification · Registry</text>
+<text x="456" y="334" font-size="11.5" fill="#64748B">实现：comtypes IUIAutomation 树 / Win32 SendInput / winreg / psutil</text>
+<line x1="660" y1="350" x2="660" y2="421" stroke="#7C3AED" stroke-width="2.5" marker-end="url(#ap)"/>
+<text x="672" y="392" font-size="11.5" fill="#5B21B6">UIA COM / Win32 API</text>
+<rect x="440" y="425" width="440" height="140" rx="10" fill="#F3E8FF" stroke="#7C3AED"/>
+<text x="456" y="449" font-size="13" font-weight="700" fill="#4C1D95">桌面 · 原生应用（登录桌面会话 session 1）</text>
+<text x="456" y="472" font-size="11.5" fill="#4C1D95">UI Automation 控件树 / Invoke / Value / Selection</text>
+<text x="456" y="492" font-size="11.5" fill="#4C1D95">Win32 键鼠、窗口枚举、剪贴板、进程、注册表</text>
+<text x="456" y="512" font-size="11.5" fill="#4C1D95">DisplayInventory：2560×1600 @ DPI 144（本机）</text>
+<text x="456" y="536" font-size="11.5" fill="#64748B">服务与 Chrome 必须跑在交互桌面会话（计划任务 /it）</text>
 
-<!-- tailnet 链路 -->
-<line x1="300" y1="238" x2="300" y2="306" stroke="#2563EB" stroke-width="2.5" marker-end="url(#ahBlue)"/>
-<text x="312" y="262" font-size="12.5" font-weight="700" fill="#1E40AF">HTTP 8931 /mcp</text>
-<text x="312" y="280" font-size="11" fill="#475569">Host 头 → allowedHosts</text>
-<line x1="1150" y1="238" x2="1150" y2="306" stroke="#16A34A" stroke-width="2.5" marker-end="url(#ahGreen)"/>
-<text x="1162" y="262" font-size="12.5" font-weight="700" fill="#166534">HTTP 8933 /mcp</text>
-<text x="1162" y="280" font-size="11" fill="#475569">Bearer 令牌 + IP 白名单</text>
-<text x="640" y="272" text-anchor="middle" font-size="13" fill="#475569">Tailscale tailnet 100.64.0.0/10（手机 ⇄ Windows 100.64.0.4）</text>
+<rect x="900" y="160" width="440" height="120" rx="10" fill="#F0FDF4" stroke="#16A34A"/>
+<text x="916" y="184" font-size="13" font-weight="700" fill="#14532D">browser_* · 14 个（本包 src/windows_pc_mcp/browser）</text>
+<text x="916" y="206" font-size="11.5" fill="#166534">browser_navigate · snapshot · click · type · fill_form</text>
+<text x="916" y="224" font-size="11.5" fill="#166534">select_option · hover · press_key · evaluate</text>
+<text x="916" y="242" font-size="11.5" fill="#166534">take_screenshot · tabs · wait_for · navigate_back</text>
+<text x="916" y="260" font-size="11.5" fill="#166534">console_messages</text>
+<line x1="1120" y1="280" x2="1120" y2="306" stroke="#D97706" stroke-width="2.5" marker-end="url(#ao)"/>
+<rect x="900" y="310" width="440" height="120" rx="10" fill="#FFF7E6" stroke="#D97706"/>
+<text x="916" y="334" font-size="13" font-weight="700" fill="#92400E">BrowserManager（Playwright async）</text>
+<text x="916" y="356" font-size="11.5" fill="#78350F">ensure()：connect_over_cdp → 失败则自动启动 Chrome</text>
+<text x="916" y="374" font-size="11.5" fill="#78350F">page() 当前标签 / tabs list·new·select·close</text>
+<text x="916" y="392" font-size="11.5" fill="#78350F">snapshot()：注入 data-winpc-ref="eN"；click/type 按 ref 定位</text>
+<text x="916" y="414" font-size="11.5" fill="#78350F">screenshot(png) / fill / press / evaluate</text>
+<line x1="1120" y1="430" x2="1120" y2="446" stroke="#475569" stroke-width="2.5" marker-end="url(#ao)"/>
+<text x="1132" y="443" font-size="11.5" fill="#475569">CDP</text>
+<rect x="900" y="450" width="440" height="120" rx="10" fill="#E2E8F0" stroke="#475569"/>
+<text x="916" y="474" font-size="13" font-weight="700" fill="#0F172A">Chrome（独立 profile）</text>
+<text x="916" y="496" font-size="11.5" fill="#334155">--remote-debugging-port=9222，只绑 127.0.0.1</text>
+<text x="916" y="514" font-size="11.5" fill="#334155">自带 profile 保留登录态；被关掉后 start.ps1 重新拉起</text>
+<text x="916" y="532" font-size="11.5" fill="#334155">DOM / 截图 / 输入都经 Playwright(CDP)</text>
+<text x="916" y="554" font-size="11.5" fill="#64748B">（旧的 Node 版 Playwright MCP 与独立 windows-mcp 已不再使用）</text>
 
-<!-- Windows 容器 -->
-<rect x="40" y="310" width="1520" height="600" rx="16" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
-<text x="64" y="342" font-size="16" font-weight="700" fill="#0F172A">Windows 主机 desktop-cr0ou09（100.64.0.4）· 登录桌面会话 session 1（计划任务 /it）</text>
-<text x="1540" y="342" text-anchor="end" font-size="12" fill="#64748B">session 0（ssh）看不到桌面，服务和浏览器都必须起在 session 1</text>
+<rect x="40" y="612" width="440" height="96" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-dasharray="6 4"/>
+<text x="56" y="636" font-size="12.5" font-weight="700" fill="#334155">计划任务 MinisWindowsPC（/it 登录自启）</text>
+<text x="56" y="656" font-size="11.5" fill="#475569">run.ps1 → scripts\start.ps1：Chrome(CDP 9222) →</text>
+<text x="56" y="674" font-size="11.5" fill="#475569">windows-pc-mcp.exe serve --host --port --auth-key …</text>
+<text x="56" y="694" font-size="11.5" fill="#475569">--cdp-url --chrome-profile --ip-allowlist</text>
+<rect x="500" y="612" width="430" height="96" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-dasharray="6 4"/>
+<text x="516" y="636" font-size="12.5" font-weight="700" fill="#334155">配置 / 日志（%USERPROFILE%\windows-pc\）</text>
+<text x="516" y="656" font-size="11.5" fill="#475569">key.txt：Bearer 令牌（首次启动自动生成）</text>
+<text x="516" y="674" font-size="11.5" fill="#475569">server.log：uvicorn / FastMCP 日志</text>
+<text x="516" y="694" font-size="11.5" fill="#475569">安装：scripts\install.ps1（uv tool install + 任务 + 防火墙）</text>
+<rect x="950" y="612" width="410" height="96" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-dasharray="6 4"/>
+<text x="966" y="636" font-size="12.5" font-weight="700" fill="#334155">防火墙（Windows）</text>
+<text x="966" y="656" font-size="11.5" fill="#475569">入站 TCP 8931 仅允许 100.64.0.0/10（tailnet）</text>
+<text x="966" y="674" font-size="11.5" fill="#475569">9222 只绑回环，不对 tailnet 开放</text>
+<text x="966" y="694" font-size="11.5" fill="#475569">无令牌 → 401；IP 不在白名单 → 403</text>
 
-<!-- Playwright MCP -->
-<rect x="70" y="360" width="720" height="420" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="86" y="389" font-size="14.5" font-weight="700" fill="#1E3A8A">Playwright MCP ｜ Node.js 22 · @playwright/mcp 0.0.88</text>
-<text x="86" y="407" font-size="11.5" fill="#475569">playwright-core 1.67.0-alpha（源码：microsoft/playwright · packages/playwright-core/src/tools/mcp）</text>
-<rect x="706" y="370" width="70" height="26" rx="13" fill="#2563EB"/>
-<text x="741" y="388" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">8931</text>
-
-<rect x="86" y="420" width="688" height="42" rx="8" fill="#FFFFFF" stroke="#93C5FD"/>
-<text x="98" y="438" font-size="12.5" fill="#0F172A">cli.js → playwright-core/lib/coreBundle → tools.decorateMCPCommand（commander）</text>
-<text x="98" y="455" font-size="11" fill="#64748B">参数：--port 8931 --host 100.64.0.4 --allowed-hosts 100.64.0.4:8931 --cdp-endpoint http://127.0.0.1:9222</text>
-<rect x="86" y="468" width="688" height="50" rx="8" fill="#FFFFFF" stroke="#93C5FD"/>
-<text x="98" y="487" font-size="12.5" fill="#0F172A">utils/mcp/http.ts · startMcpHttpServer → installHttpTransport</text>
-<text x="98" y="505" font-size="11" fill="#64748B">StreamableHTTPServerTransport 挂 /mcp（旧 SSE 在 /sse）；Host 头不在 allowedHosts → 403</text>
-<rect x="86" y="526" width="688" height="50" rx="8" fill="#FFFFFF" stroke="#93C5FD"/>
-<text x="98" y="545" font-size="12.5" fill="#0F172A">utils/mcp/server.ts · createServer（@modelcontextprotocol/sdk 的 McpServer）</text>
-<text x="98" y="563" font-size="11" fill="#64748B">每个 MCP 会话一个 ServerBackend = BrowserBackend（config / context / tabs）</text>
-<rect x="86" y="584" width="688" height="74" rx="8" fill="#FFFFFF" stroke="#93C5FD"/>
-<text x="98" y="603" font-size="12.5" fill="#0F172A">tools/backend/*.ts · filteredTools(config) → 25 个工具</text>
-<text x="98" y="622" font-size="11" fill="#64748B">navigate · click · type · snapshot(ARIA 树) · screenshot · evaluate · network · tabs · wait · console…</text>
-<text x="98" y="640" font-size="11" fill="#64748B">tools.ts 汇总 schema（zod）+ handler；response.ts 统一生成 text / image 结果</text>
-<rect x="86" y="666" width="688" height="76" rx="8" fill="#FFFFFF" stroke="#93C5FD"/>
-<text x="98" y="686" font-size="12.5" fill="#0F172A">Playwright API · chromium.connectOverCDP('http://127.0.0.1:9222')</text>
-<text x="98" y="705" font-size="11" fill="#64748B">Browser → BrowserContext → Page：locator、ariaSnapshot、page.screenshot 等真正干活</text>
-<text x="98" y="723" font-size="11" fill="#64748B">经 CDP WebSocket 把命令发给 Chrome，并读回页面状态 / 截图</text>
-<line x1="430" y1="462" x2="430" y2="466" stroke="#93C5FD" stroke-width="2"/>
-<line x1="430" y1="518" x2="430" y2="524" stroke="#93C5FD" stroke-width="2"/>
-<line x1="430" y1="576" x2="430" y2="582" stroke="#93C5FD" stroke-width="2"/>
-<line x1="430" y1="658" x2="430" y2="664" stroke="#93C5FD" stroke-width="2"/>
-
-<line x1="200" y1="780" x2="200" y2="797" stroke="#D97706" stroke-width="2" marker-end="url(#ahAmber)"/>
-<text x="214" y="795" font-size="11.5" fill="#92400E">CDP WebSocket 127.0.0.1:9222</text>
-<rect x="70" y="800" width="720" height="90" rx="10" fill="#FFF7E6" stroke="#D97706"/>
-<text x="86" y="824" font-size="13" font-weight="700" fill="#92400E">Chrome · 独立 profile H:\Users\itingyu\playwright-mcp\profile</text>
-<text x="86" y="844" font-size="11.5" fill="#78350F">--remote-debugging-port=9222，只绑 127.0.0.1；/json/version 就绪后才启动 Playwright MCP</text>
-<text x="86" y="862" font-size="11.5" fill="#78350F">页面、标签页、网站登录态都在这个 profile；窗口显示在 session 1 桌面</text>
-<!-- Windows-MCP -->
-<rect x="810" y="360" width="730" height="420" rx="12" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.5"/>
-<text x="826" y="389" font-size="14.5" font-weight="700" fill="#14532D">Windows-MCP ｜ Python · windows-mcp 0.8.5 · FastMCP / uvicorn</text>
-<text x="826" y="407" font-size="11.5" fill="#475569">源码：CursorTouch/Windows-MCP · src/windows_mcp（uv 工具装在用户目录）</text>
-<rect x="1456" y="370" width="70" height="26" rx="13" fill="#16A34A"/>
-<text x="1491" y="388" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">8933</text>
-
-<rect x="826" y="420" width="698" height="42" rx="8" fill="#FFFFFF" stroke="#86EFAC"/>
-<text x="838" y="438" font-size="12.5" fill="#0F172A">__main__.py · click CLI「serve」→ _build_mcp()</text>
-<text x="838" y="455" font-size="11" fill="#64748B">FastMCP(name='windows-mcp', lifespan=…) + tools.register_all(mcp, …)</text>
-<rect x="826" y="468" width="698" height="50" rx="8" fill="#FFFFFF" stroke="#86EFAC"/>
-<text x="838" y="487" font-size="12.5" fill="#0F172A">ASGI 中间件（Starlette）</text>
-<text x="838" y="505" font-size="11" fill="#64748B">AuthKeyMiddleware（Bearer）· IPAllowlistMiddleware（100.64.0.0/10）· CORS / TrustedHost</text>
-<rect x="826" y="526" width="698" height="50" rx="8" fill="#FFFFFF" stroke="#86EFAC"/>
-<text x="838" y="545" font-size="12.5" fill="#0F172A">传输：streamable-http（uvicorn）→ /mcp</text>
-<text x="838" y="563" font-size="11" fill="#64748B">同时支持 stdio / sse；启动参数 --host --port --ip-allowlist --auth-key --transport</text>
-<rect x="826" y="584" width="698" height="74" rx="8" fill="#FFFFFF" stroke="#86EFAC"/>
-<text x="838" y="603" font-size="12.5" fill="#0F172A">tools/*.py · register_all → 20 个工具</text>
-<text x="838" y="622" font-size="11" fill="#64748B">App · DisplayInventory · Snapshot · Screenshot · Click · Type · Scroll · Move · Shortcut · Wait · WaitFor</text>
-<text x="838" y="640" font-size="11" fill="#64748B">Scrape · MultiSelect · MultiEdit · Clipboard · Process · PowerShell · Registry · Notification · FileSystem</text>
-<rect x="826" y="666" width="698" height="76" rx="8" fill="#FFFFFF" stroke="#86EFAC"/>
-<text x="838" y="686" font-size="12.5" fill="#0F172A">服务层 windows_mcp/*：desktop · tree · uia · powershell · process · registry …</text>
-<text x="838" y="705" font-size="11" fill="#64748B">desktop/ control_policy + ledger 控制闸门（relaxed，空闲 10 秒释放）、dxcam/Pillow 截图、窗口操作</text>
-<text x="838" y="723" font-size="11" fill="#64748B">tree/+uia/ comtypes IUIAutomation 树遍历（预算/缓存/word_runs）；powershell/ 作业；psutil、winreg</text>
-<line x1="1170" y1="462" x2="1170" y2="466" stroke="#86EFAC" stroke-width="2"/>
-<line x1="1170" y1="518" x2="1170" y2="524" stroke="#86EFAC" stroke-width="2"/>
-<line x1="1170" y1="576" x2="1170" y2="582" stroke="#86EFAC" stroke-width="2"/>
-<line x1="1170" y1="658" x2="1170" y2="664" stroke="#86EFAC" stroke-width="2"/>
-
-<line x1="1000" y1="780" x2="1000" y2="797" stroke="#7C3AED" stroke-width="2" marker-end="url(#ahPurple)"/>
-<text x="1014" y="795" font-size="11.5" fill="#5B21B6">UIA COM / Win32 API</text>
-<rect x="810" y="800" width="730" height="90" rx="10" fill="#F3E8FF" stroke="#7C3AED"/>
-<text x="826" y="824" font-size="13" font-weight="700" fill="#4C1D95">Windows 桌面 / 原生应用（session 1，界面可见）</text>
-<text x="826" y="844" font-size="11.5" fill="#5B21B6">UIA：读控件树，按 Invoke / Value / Selection 等模式操作；Win32：SendInput 键鼠、窗口消息、剪贴板</text>
-<text x="826" y="862" font-size="11.5" fill="#5B21B6">显示器 2560×1600（DPI 144，缩放 1.5）；多显示器用 DisplayInventory 查</text>
-
-<!-- 管理面 -->
-<text x="40" y="942" font-size="14" font-weight="700" fill="#334155">管理面（不在 MCP 请求链路上）</text>
-<rect x="40" y="954" width="362" height="96" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-dasharray="6 4"/>
-<text x="56" y="978" font-size="12.5" font-weight="700" fill="#334155">计划任务 MinisPlaywrightMCP</text>
-<text x="56" y="997" font-size="11" fill="#475569">登录自启，/it 跑在 session 1</text>
-<text x="56" y="1014" font-size="11" fill="#475569">start.ps1：清旧进程 → 起 Chrome(9222) → 等就绪</text>
-<text x="56" y="1031" font-size="11" fill="#475569">→ node cli.js 8931；日志 server.log</text>
-
-<rect x="412" y="954" width="362" height="96" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-dasharray="6 4"/>
-<text x="428" y="978" font-size="12.5" font-weight="700" fill="#334155">计划任务 MinisWindowsMCP</text>
-<text x="428" y="997" font-size="11" fill="#475569">登录自启，/it 跑在 session 1</text>
-<text x="428" y="1014" font-size="11" fill="#475569">start.ps1：windows-mcp.exe serve --host 100.64.0.4</text>
-<text x="428" y="1031" font-size="11" fill="#475569">--port 8933 --ip-allowlist 100.64.0.0/10 --auth-key</text>
-
-<rect x="784" y="954" width="362" height="96" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-dasharray="6 4"/>
-<text x="800" y="978" font-size="12.5" font-weight="700" fill="#334155">Windows 防火墙</text>
-<text x="800" y="997" font-size="11" fill="#475569">入站 TCP 8931、8933 仅允许 100.64.0.0/10</text>
-<text x="800" y="1014" font-size="11" fill="#475569">9222 只绑 127.0.0.1，不对 tailnet 开放</text>
-<text x="800" y="1031" font-size="11" fill="#475569">规则：MinisPlaywrightMCP / MinisWindowsMCP</text>
-
-<rect x="1156" y="954" width="404" height="96" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-dasharray="6 4"/>
-<text x="1172" y="978" font-size="12.5" font-weight="700" fill="#334155">运维通道</text>
-<text x="1172" y="997" font-size="11" fill="#475569">aliyun1-ops/ssh-hosts.sh run win '…'（ssh 100.64.0.4）</text>
-<text x="1172" y="1014" font-size="11" fill="#475569">技能文档：/var/minis/skills/windows-pc/SKILL.md</text>
-<text x="1172" y="1031" font-size="11" fill="#475569">Minis 侧：mcp-servers/servers.json（令牌读回为 ***）</text>
-
-<text x="40" y="1082" font-size="11.5" fill="#64748B">源码：microsoft/playwright/packages/playwright-core/src/tools/{mcp,backend,utils/mcp}（@playwright/mcp 0.0.88 只是 cli.js/index.js 薄入口）· CursorTouch/Windows-MCP（src/windows_mcp，FastMCP）</text>
-<text x="40" y="1102" font-size="11.5" fill="#64748B">链路：Minis MCP 客户端（Streamable HTTP）→ tailnet → Windows session 1 的两个 MCP 服务 → 各自目标（Chrome via CDP 9222 / 桌面 via UIA + Win32）</text>
+<text x="40" y="742" font-size="12" fill="#64748B">源码：__main__.py（click CLI）· server.py（组装 build_mcp）· browser/manager.py · browser/tools.py · 桌面来自 PyPI windows-mcp==0.8.5（MIT）</text>
+<text x="40" y="764" font-size="12" fill="#64748B">MCP 客户端 → 一个端口 → 34 个工具：桌面与浏览器共享同一进程、同一鉴权、同一 IP 白名单。</text>
 </svg>

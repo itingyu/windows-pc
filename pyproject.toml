@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "windows-pc-mcp"
+version = "0.1.0"
+description = "One MCP server for a Windows PC: desktop/UI-Automation tools (Windows-MCP) + Chrome browser tools (Playwright), single port."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "windows-mcp==0.8.5",
+    "playwright>=1.50",
+    "click>=8.1",
+]
+
+[project.scripts]
+windows-pc-mcp = "windows_pc_mcp.__main__:cli"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/windows_pc_mcp"]
