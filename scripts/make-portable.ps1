@@ -94,7 +94,7 @@ Delete the folder to remove it.
 
 Start:  double-click Start.cmd   (or: powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1)
 Stop:   double-click Stop.cmd
-Options: start.ps1 -Port 47831 -BindHost 127.0.0.1 [-AllowCidr 100.64.0.0/10] [-ChromePath <chrome.exe>] [-ToolSet all|browser|desktop]
+Options: start.ps1 -Port 47831 -BindHost 127.0.0.1 [-AllowCidr 192.168.1.0/24] [-ChromePath <chrome.exe>] [-ToolSet all|browser|desktop]
 MCP URL: http://127.0.0.1:47831/mcp   (Authorization: Bearer  + data\key.txt; the first start creates it)
 Log:    data\server.log    Chrome CDP: 127.0.0.1:47822 (loopback only)
 The portable build never registers anything and never changes firewall settings.
