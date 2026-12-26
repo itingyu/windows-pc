@@ -137,6 +137,15 @@ curl.exe -sS -o NUL -w "%{http_code}\n" http://127.0.0.1:8931/mcp   # 401（无�
 - 默认输出面向省 token：截图落盘 JPEG 60/最长边 1280（`return_mode="inline"` 才进上下文）、console 取最后 50 条、network 取最后 30 条。
 - `browser_fill_form` 的 `slider` 用 `evaluate` 设值并派发 `input`/`change`；关闭非当前标签页不会切走当前标签页。
 
+## 桌面工具的省 token 默认（0.5.0）
+
+- **Snapshot**：文本默认裁到 6000 字符（`max_chars=0` 全文）；默认 `use_vision=False` 不带图；开视觉时截图转 **JPEG q60、默认缩放 0.6**（`WINDOWS_MCP_SCREENSHOT_SCALE`，原来 1.0），**写入 `%TEMP%\windows-pc-mcp-shots\snap-*.jpg` 只回路径+大小+尺寸**，`return_mode="inline"` 才内联进上下文。`WINDOWS_MCP_MAX_TREE_ELEMENTS` 默认 200（原 500）。
+- **Screenshot**：同样默认 JPEG q60 + 0.6 缩放 + 落盘回路径（`return_mode="inline"` 内联；`display=[0]` 只截一块屏）。
+- **PowerShell**：输出默认截到 12,000 字符（`max_chars=0` 全文），超出附截断说明；建议重定向到文件再用 `FileSystem` 分段读。
+- **FileSystem**：`mode='read'` 不传 `limit` 时默认只读前 200 行（`limit=0` 读全文，`offset/limit` 分段）；`list/search` 仍最多 500 条并提示截断。
+- **Scrape**：原文回退（`use_sampling=False` / 不支持 sampling）截到 20,000 字符（`WPC_SCRAPE_MAX_CHARS` 可调），超出附说明。
+- 其余老用法兼容；需要完整结果时用上述 `0` / `return_mode="inline"` 参数。
+
 ## 安全
 
 - 默认只绑 `127.0.0.1`；对其它设备开放时显式指定监听地址（`--host` / `-BindHost`），并用 `--ip-allowlist` / `-AllowCidr` 限制来源网段。不要把端口直接暴露到公网；跨网络访问请套 VPN / 反向代理（HTTPS）。

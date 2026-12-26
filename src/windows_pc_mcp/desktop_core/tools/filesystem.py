@@ -12,7 +12,7 @@ from fastmcp import Context
 def register(mcp, *, get_desktop, get_analytics):
     @mcp.tool(
         name='FileSystem',
-        description="Manages file system operations with eight modes: 'read' (read text file contents with optional line offset/limit), 'write' (create or overwrite a file, set append=True to append), 'copy' (copy file or directory to destination), 'move' (move or rename file/directory), 'delete' (delete file or directory, set recursive=True for non-empty dirs), 'list' (list directory contents with optional pattern filter), 'search' (find files matching a glob pattern), 'info' (get file/directory metadata like size, dates, type). Relative paths are resolved from the user's Desktop folder. Use absolute paths to access other locations.",
+        description="Manages file system operations with eight modes: 'read' (read text file contents; returns at most the first 200 lines by default — pass offset/limit, or limit=0 for the whole file), 'write' (create or overwrite a file, set append=True to append), 'copy' (copy file or directory to destination), 'move' (move or rename file/directory), 'delete' (delete file or directory, set recursive=True for non-empty dirs), 'list' (list directory contents with optional pattern filter), 'search' (find files matching a glob pattern), 'info' (get file/directory metadata like size, dates, type). Relative paths are resolved from the user's Desktop folder. Use absolute paths to access other locations.",
         annotations=ToolAnnotations(
             title="FileSystem",
             readOnlyHint=False,
@@ -52,7 +52,9 @@ def register(mcp, *, get_desktop, get_analytics):
 
             match mode:
                 case 'read':
-                    return filesystem.read_file(path, offset=offset, limit=limit, encoding=encoding)
+                    # Token-friendly default: first 200 lines (limit=0 reads the whole file).
+                    read_limit = 200 if limit is None else limit
+                    return filesystem.read_file(path, offset=offset, limit=read_limit, encoding=encoding)
                 case 'write':
                     if content is None:
                         return 'Error: content parameter is required for write mode.'

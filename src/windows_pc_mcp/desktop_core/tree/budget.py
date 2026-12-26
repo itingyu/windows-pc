@@ -16,7 +16,7 @@ import os
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MAX_TREE_ELEMENTS = 500
+DEFAULT_MAX_TREE_ELEMENTS = 200
 
 
 def resolve_max_tree_elements(env: "os._Environ[str] | dict[str, str] | None" = None) -> int:

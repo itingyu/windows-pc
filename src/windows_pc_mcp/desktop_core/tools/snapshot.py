@@ -1,6 +1,7 @@
 """Snapshot and Screenshot tools — desktop state capture."""
 
 import logging
+from typing import Literal
 
 from mcp.types import ToolAnnotations
 from windows_pc_mcp.desktop_core.infrastructure import with_analytics
@@ -23,7 +24,7 @@ def register(mcp, *, get_desktop, get_analytics):
     global state_tool, screenshot_tool
     @mcp.tool(
         name='Snapshot',
-        description="Take a screenshot and inspect the screen. Keywords: screenshot, screen capture, see screen, observe, look, inspect, UI elements, what's on screen. Captures complete desktop state including: system language, focused/opened windows, interactive elements (buttons, text fields, links, menus with coordinates), and scrollable areas. Set use_vision=True to include screenshot with cursor highlight. Set use_annotation=False to get a clean screenshot without bounding box overlays on UI elements (default: True, draws colored rectangles around detected elements). Set use_ui_tree=False for a faster screenshot-only snapshot when you do not need interactive or scrollable element extraction. Set width_reference_lines/height_reference_lines to overlay a grid for better spatial reasoning (make sure vision is enabled to use it). Set use_dom=True for browser content to get web page elements instead of browser UI. Set display=[0] or display=[0,1] using zero-based active Windows display indices; omit it to keep the default full-desktop behavior. Always call this first to understand the current desktop state before taking actions.",
+        description="Take a screenshot and inspect the screen. Keywords: screenshot, screen capture, see screen, observe, look, inspect, UI elements, what's on screen. Captures complete desktop state including: system language, focused/opened windows, interactive elements (buttons, text fields, links, menus with coordinates), and scrollable areas. Set use_vision=True to include screenshot with cursor highlight. Set use_annotation=False to get a clean screenshot without bounding box overlays on UI elements (default: True, draws colored rectangles around detected elements). Set use_ui_tree=False for a faster screenshot-only snapshot when you do not need interactive or scrollable element extraction. Set width_reference_lines/height_reference_lines to overlay a grid for better spatial reasoning (make sure vision is enabled to use it). Set use_dom=True for browser content to get web page elements instead of browser UI. Set display=[0] or display=[0,1] using zero-based active Windows display indices; omit it to keep the default full-desktop behavior. Text output is clipped to 6000 chars by default (max_chars=0 for full); with use_vision=True the JPEG image is written to a temp file and only its path returned (return_mode='inline' to embed it). Always call this first to understand the current desktop state before taking actions.",
         annotations=ToolAnnotations(
             title="Snapshot",
             readOnlyHint=True,
@@ -41,6 +42,8 @@ def register(mcp, *, get_desktop, get_analytics):
         width_reference_line: int | None = None,
         height_reference_line: int | None = None,
         display: list[int] | None = None,
+        max_chars: int = 6000,
+        return_mode: Literal["file", "inline"] = "file",
         ctx: Context = None,
     ):
         try:
@@ -65,11 +68,11 @@ def register(mcp, *, get_desktop, get_analytics):
             )
             return [f'Error capturing desktop state: {str(e)}. Please try again.']
 
-        return build_snapshot_response(capture_result, include_ui_details=True)
+        return build_snapshot_response(capture_result, include_ui_details=True, max_chars=max_chars, return_mode=return_mode)
 
     @mcp.tool(
         name='Screenshot',
-        description="Captures a fast screenshot-first desktop snapshot with cursor position, desktop/window summaries, and an image. This path skips UI tree extraction for speed. Use Snapshot when you need interactive element ids, scrollable regions, or browser DOM extraction. Note: the returned image may be downscaled for efficiency; when it is, multiply image coordinates by the ratio of original size to displayed size to get the actual screen coordinates for mouse actions (Click, Move, etc.).",
+        description="Captures a fast screenshot-first desktop snapshot with cursor position, desktop/window summaries, and an image. This path skips UI tree extraction for speed. Use Snapshot when you need interactive element ids, scrollable regions, or browser DOM extraction. The image is JPEG q60 and written to a temp file with only its path returned by default (return_mode='inline' to embed it); it may be downscaled (default scale 0.6) — when it is, multiply image coordinates by the ratio of original size to displayed size to get the actual screen coordinates for mouse actions (Click, Move, etc.).",
         annotations=ToolAnnotations(
             title="Screenshot",
             readOnlyHint=True,
@@ -84,6 +87,8 @@ def register(mcp, *, get_desktop, get_analytics):
         width_reference_line: int | None = None,
         height_reference_line: int | None = None,
         display: list[int] | None = None,
+        max_chars: int = 6000,
+        return_mode: Literal["file", "inline"] = "file",
         ctx: Context = None,
     ):
         try:
@@ -110,6 +115,8 @@ def register(mcp, *, get_desktop, get_analytics):
             capture_result,
             include_ui_details=False,
             ui_detail_note="UI Tree: Skipped for fast screenshot-only capture. Call Snapshot when you need interactive or scrollable elements.",
+            max_chars=max_chars,
+            return_mode=return_mode,
         )
 
     state_tool = _state_tool

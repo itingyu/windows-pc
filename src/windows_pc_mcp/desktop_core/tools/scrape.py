@@ -1,5 +1,7 @@
 """Scrape tool — fetch/scrape web page content."""
 
+import os
+
 from mcp.types import ToolAnnotations
 from windows_pc_mcp.desktop_core.infrastructure import with_analytics
 from fastmcp import Context
@@ -8,7 +10,7 @@ from fastmcp import Context
 def register(mcp, *, get_desktop, get_analytics):
     @mcp.tool(
         name="Scrape",
-        description="Fetch/scrape web page content from a URL. Keywords: scrape, fetch, browse, web, URL, extract, download, read webpage. By default (use_dom=False), performs a lightweight HTTP request to the URL and returns a clean LLM-processed summary of the page to avoid context bloat. Provide query to focus extraction on specific information. Set use_dom=True to extract from the active browser tab's DOM instead (required when site blocks HTTP requests; supported in Chrome, Edge, and Firefox). Set use_sampling=False to get raw content without LLM processing.",
+        description="Fetch/scrape web page content from a URL. Keywords: scrape, fetch, browse, web, URL, extract, download, read webpage. By default (use_dom=False), performs a lightweight HTTP request to the URL and returns a clean LLM-processed summary of the page to avoid context bloat. Provide query to focus extraction on specific information. Set use_dom=True to extract from the active browser tab's DOM instead (required when site blocks HTTP requests; supported in Chrome, Edge, and Firefox). Raw content (use_sampling=False or when sampling is unavailable) is clipped to 20000 chars by default (env WPC_SCRAPE_MAX_CHARS).",
         annotations=ToolAnnotations(
             title="Scrape",
             readOnlyHint=True,
@@ -62,4 +64,14 @@ def register(mcp, *, get_desktop, get_analytics):
             except Exception:
                 pass  # Fall through to raw content if sampling not supported by client
 
+        try:
+            max_chars = int(os.getenv("WPC_SCRAPE_MAX_CHARS", "20000") or "20000")
+        except ValueError:
+            max_chars = 20000
+        if max_chars > 0 and len(content) > max_chars:
+            total = len(content)
+            content = content[:max_chars].rstrip() + (
+                f"\n...[scraped content truncated at {max_chars} chars of {total}; "
+                f"focus with query=, use_dom=True for the visible DOM, or raise WPC_SCRAPE_MAX_CHARS]"
+            )
         return f"URL: {url}\nContent:\n{content}"

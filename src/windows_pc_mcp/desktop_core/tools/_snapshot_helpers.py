@@ -7,7 +7,9 @@ by the Snapshot and Screenshot tool modules.
 import io
 import logging
 import os
+import tempfile
 import time
+import uuid
 
 from fastmcp.utilities.types import Image
 from textwrap import dedent
@@ -21,7 +23,7 @@ MAX_IMAGE_WIDTH, MAX_IMAGE_HEIGHT = 1920, 1080
 
 
 def _screenshot_scale() -> float:
-    value = os.getenv("WINDOWS_MCP_SCREENSHOT_SCALE", "1.0")
+    value = os.getenv("WINDOWS_MCP_SCREENSHOT_SCALE", "0.6")
     try:
         scale = float(value)
     except ValueError:
@@ -131,11 +133,32 @@ def capture_desktop_state(
     }
 
 
+def _auto_image_path(prefix: str = "snap") -> str:
+    d = os.path.join(tempfile.gettempdir(), "windows-pc-mcp-shots")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, f"{prefix}-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:5]}.jpg")
+
+
+def _to_jpeg(screenshot_bytes: object) -> tuple[bytes, int, int]:
+    """Re-encode a screenshot (PNG bytes) as JPEG q60; returns (bytes, width, height)."""
+    from PIL import Image as PILImage
+    img = PILImage.open(io.BytesIO(bytes(screenshot_bytes)))
+    img.load()
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
+    w, h = img.size
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=60, optimize=True)
+    return buf.getvalue(), w, h
+
+
 def build_snapshot_response(
     capture_result: dict[str, object],
     *,
     include_ui_details: bool,
     ui_detail_note: str | None = None,
+    max_chars: int = 6000,
+    return_mode: str = "file",
 ):
     desktop_state = capture_result["desktop_state"]
     interactive_elements = capture_result["interactive_elements"]
@@ -212,7 +235,35 @@ def build_snapshot_response(
     UI Tree:
     {semantic_tree or "No elements found."}''')
 
+    total_chars = len(response_text)
+    if max_chars and max_chars > 0 and total_chars > max_chars:
+        response_text = (
+            response_text[:max_chars].rstrip()
+            + f"\n...[text truncated at {max_chars} chars of {total_chars}; pass max_chars=0 for full, "
+              f"display=[...] for one monitor, or act on visible labels with Click(label=...)]"
+        )
+
     response = [response_text]
     if screenshot_bytes:
-        response.append(Image(data=screenshot_bytes, format="png"))
+        try:
+            jpeg, w, h = _to_jpeg(screenshot_bytes)
+        except Exception as e:  # noqa: BLE001 - never fail the snapshot because of re-encoding
+            logger.warning("JPEG encode failed: %s", e)
+            jpeg, w, h = None, 0, 0
+        if return_mode == "inline":
+            if jpeg:
+                response.append(Image(data=jpeg, format="jpeg"))
+            else:
+                response.append(Image(data=screenshot_bytes, format="png"))
+        else:
+            if jpeg:
+                path = _auto_image_path()
+                with open(path, "wb") as fh:
+                    fh.write(jpeg)
+                response[0] = response_text + (
+                    f"\nScreenshot saved to {path} ({len(jpeg):,} bytes, {w}x{h}; JPEG q60). "
+                    f"return_mode='file' is the default; pass return_mode='inline' to embed the image."
+                )
+            else:
+                response.append(Image(data=screenshot_bytes, format="png"))
     return response
