@@ -1,12 +1,12 @@
 ---
 name: windows-pc
-description: "操控 Windows 台式机（desktop-cr0ou09 / 100.64.0.4）的桌面、原生应用和 Chrome 浏览器：统一 MCP 服务 windows-pc（http://100.64.0.4:8931/mcp，Bearer）。桌面/应用用 windows-mcp 工具（Snapshot 读 UIA 树、Click、Type、Screenshot、App、PowerShell、Clipboard、Registry…），网页用 browser_* 工具（browser_navigate、browser_snapshot、browser_click、browser_take_screenshot、browser_network_requests…）。触发词：Windows 桌面、电脑上点一下、电脑键鼠、打开电脑上的应用、电脑截屏、看电脑屏幕、windows-mcp、windows-pc、Windows 浏览器、电脑浏览器、browser_navigate、browser_snapshot…"
-version: 2.1.0
+description: "操控 Windows 台式机（desktop-cr0ou09 / 100.64.0.4）的桌面、原生应用和 Chrome 浏览器：统一 MCP 服务 windows-pc（http://100.64.0.4:8931/mcp，Bearer，windows-pc-mcp 0.3.0：一个 Python 包 + 一个 FastMCP 进程）。桌面用 desktop_core（Windows-MCP 0.8.5 源码内联）的 Snapshot/Screenshot/Click/Type/App/PowerShell/Clipboard/Registry 等 20 个工具；网页用 Python 重写的 25 个 browser_* 工具（browser_navigate、browser_snapshot、browser_click、browser_type、browser_take_screenshot、browser_network_requests…）。触发词：Windows 桌面、电脑上点一下、电脑键鼠、打开电脑上的应用、电脑截屏、看电脑屏幕、windows-mcp、windows-pc、Windows 浏览器、电脑浏览器、browser_navigate、browser_snapshot…"
+version: 3.0.0
 ---
 
 # windows-pc（统一 MCP，端口 8931）
 
-一个 FastMCP 进程 = 桌面 20 工具（源码 `src/windows_mcp/`，fork 自 windows-mcp 0.8.5）+ 浏览器 25 个 `browser_*`（`src/windows_pc_mcp/browser/`，Playwright over CDP）。**一个 URL、一个 Bearer**；源码在本机 `H:\Users\itingyu\repos\windows-pc`（改动后 `uv tool install --force` 重装 + `schtasks /run /tn MinisWindowsPC`）。
+一个 Python 包 `windows_pc_mcp`（0.3.0）＝ 一个 FastMCP 进程 ＝ 45 个工具：**桌面 20 个**（`desktop_core/`，内联 Windows-MCP 0.8.5 源码）+ **浏览器 25 个 `browser_*`**（`browser/`，Playwright MCP 后端的纯 Python 重写，Playwright async + CDP）。**一个 URL、一个 Bearer**；源码在本机 `H:\Users\itingyu\repos\windows-pc`（改动后 `uv tool install --force` 重装 + `schtasks /run /tn MinisWindowsPC`）。
 
 - MCP：`http://100.64.0.4:8931/mcp`，Header `Authorization: Bearer <key>`
 - 管理：计划任务 `MinisWindowsPC`（`/it` 登录自启，桌面会话）；重启 `schtasks /run /tn MinisWindowsPC`
@@ -19,20 +19,20 @@ version: 2.1.0
 | 要做的事 | 用 |
 |:--|:--|
 | 看/点网页、填表单、开网址、网页截图、抓请求 | `browser_*`（服务内 Playwright → 那个 Chrome 窗口） |
-| 桌面、任务栏、资源管理器、任意原生应用、启动/杀进程、注册表、剪贴板 | windows-mcp 工具（`Snapshot`、`Click`、`Type`、`App`、`PowerShell`…） |
+| 桌面、任务栏、资源管理器、任意原生应用、启动/杀进程、注册表、剪贴板 | 桌面工具（`Snapshot`、`Click`、`Type`、`App`、`PowerShell`…） |
 
-## 浏览器 `browser_*`（25 个）
+## 浏览器 `browser_*`（25 个，Python 版）
 
-- 基本流程：`browser_navigate(url)` → `browser_snapshot()`（拿 `ref`：`[e3] button "登录"`）→ `browser_click(ref="e3")` / `browser_type(ref, text, submit)` → 再 snapshot。
-- **ref 是快照时打到元素上的 `data-winpc-ref`**，页面跳转/刷新/新快照后旧 ref 失效 → 报错就重新 `browser_snapshot`。
-- 读取：`browser_snapshot(include_text=true)` 附正文；`browser_find(text)` 找文字片段；`browser_take_screenshot(full_page, ref)` 返回 PNG（进上下文，省着用）；`browser_console_messages(limit)`；`browser_network_requests(limit)` → `browser_network_request(index)` 看 headers/post data（不抓 body）。
-- 交互：`browser_click(ref|selector)`、`browser_type(ref,text,submit)`、`browser_fill_form([{ref,value}])`、`browser_select_option(ref, values)`、`browser_hover(ref)`、`browser_press_key(key)`、`browser_drag(from_ref,to_ref)`、`browser_drop(ref, paths)`、`browser_file_upload(paths[,ref])`。
-- 导航/标签：`browser_navigate(url, new_tab)`、`browser_navigate_back()`、`browser_tabs(action=list|new|select|close, index, url)`、`browser_close()`、`browser_wait_for(time_seconds|text|text_gone)`。
-- 页面控制：`browser_evaluate(function)` 执行 JS；`browser_resize(width,height)` 调窗口；`browser_emulate_media(media, color_scheme, …)`；`browser_run_code_unsafe(code)` 跑 Python Playwright（`async def f(page, context)` 的函数体，能 `return`）。
-- **对话框**：alert/confirm/prompt 会**挂起页面**——其它浏览器工具报 `a JS dialog is open …`，用 `browser_handle_dialog(accept=true|false, prompt_text=…)` 放行。
+- 基本流程：`browser_navigate(url)` → `browser_snapshot()`（Playwright ARIA 快照，带 `[ref=e3]` 或 `[ref=f1e15]`）→ `browser_click(target="e3")` / `browser_type(target="e3", text=…)` → 再 snapshot（动作返回里自带新快照）。
+- **ref 用 Playwright 原生 `aria_snapshot(mode="ai")` + `page.get_by_ref()`**：页面跳转/刷新/新快照后旧 ref 失效 → 报 unknown/invalid ref 就重新 `browser_snapshot`。
+- 快照/读取：`browser_snapshot(target?, depth?, boxes?, filename?)`；`browser_find(text|regex)` 在快照里搜上下文；`browser_take_screenshot(type="png"|"jpeg", fullPage, scale, target?, filename?)` 返回图片（进上下文，省着用）；`browser_console_messages(level)`；`browser_network_requests(static?, filter?, filename?)` → `browser_network_request(index, part=request|response|body|all)`。
+- 交互：`browser_click(target, doubleClick?, button?, modifiers?)`、`browser_type(target, text, submit?, slowly?)`、`browser_fill_form(fields=[{name,type,target,value}])`、`browser_select_option(target, values[])`、`browser_hover(target)`、`browser_press_key(key)`、`browser_drag(startTarget, endTarget)`、`browser_drop(target, paths|data)`、`browser_file_upload(paths[])`。
+- 导航/标签：`browser_navigate(url)`、`browser_navigate_back()`、`browser_tabs(action=list|new|select|close, index?, url?)`、`browser_close()`、`browser_wait_for(time|text|textGone)`。
+- 页面控制：`browser_evaluate(function)` 执行 JS；`browser_resize(width, height)`；`browser_emulate_media(colorScheme, reducedMotion, forcedColors, contrast)`；`browser_run_code_unsafe(code)` 跑 Python Playwright（`async def` 函数体，可用 `page`/`context`，可 `return`）。
+- **对话框 / 文件选择器**：alert/confirm/prompt 或 file chooser 弹出时，触发动作**立即返回 `### Modal state`**（不超时）；其它浏览器工具报 `Tool blocked: a alert dialog is open …` / `a file chooser is open`；用 `browser_handle_dialog(accept, promptText?)` 或 `browser_file_upload(paths)` 处理（`paths=[]` 取消）。
 - 无头脚本不用它——直接用 `shell_execute` + curl/httpx。
 
-## 桌面 windows-mcp 工具（20 个）
+## 桌面工具（20 个，windows-mcp 0.8.5 源码内联）
 
 `App, DisplayInventory, FileSystem, PowerShell, Snapshot, Screenshot, Click, Type, Scroll, Move, Shortcut, Wait, WaitFor, Scrape, MultiSelect, MultiEdit, Clipboard, Process, Notification, Registry`
 
@@ -46,5 +46,6 @@ version: 2.1.0
 - **会话**：服务和 Chrome 都跑在登录桌面会话（`/it` 计划任务）。ssh 的 session 0 看不到桌面，GUI 操作会失败或空结果。
 - **Chrome**：CDP 只绑 `127.0.0.1:9222`（对 tailnet 不开放）；别用日常 Chrome 的 profile 起调试端口；独立 profile 的网站要登录一次。
 - **鉴权**：无 Bearer → 401 正常；403 是 IP 白名单（`--ip-allowlist 100.64.0.0/10`）。key 在 `H:\Users\itingyu\windows-pc\key.txt`。
-- **挂起**：页面有 dialog 没处理时所有 browser_* 都报错——先 `browser_handle_dialog`。
+- **挂起**：页面有 dialog/file chooser 没处理时浏览器工具被拦截——先 `browser_handle_dialog` / `browser_file_upload`。
+- **ref 失效**：快照后导航/刷新/切标签，旧 ref 报错 → 重新 `browser_snapshot`。
 - 服务挂了看 `H:\Users\itingyu\windows-pc\server.log`；`schtasks /end`+`/run` 重启；Chrome 被关掉会被 `start.ps1` 重新拉起。

@@ -1,33 +1,98 @@
-"""Compose the unified MCP server: Windows-MCP desktop tools + Playwright browser tools.
+"""windows_pc_mcp.server — one FastMCP app over the unified Runtime.
 
-桌面 20 个工具复用 windows-mcp 0.8.5 的工厂（UIA 树 / 截图 / 键鼠 / App / PowerShell / 注册表…），
-再往同一个 FastMCP 实例上注册本包的 browser_* 工具（Playwright over CDP）。一个进程，一个端口。
+Desktop tools come from :mod:`windows_pc_mcp.desktop_core` (vendored Windows-MCP
+source), browser tools from :mod:`windows_pc_mcp.browser` (Python port of the
+Playwright MCP backend). Both are registered on the same FastMCP instance and
+share one lifespan, one security middleware chain and one settings object.
 """
-
 from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Any
 
 from fastmcp import FastMCP
 
-from .browser.manager import BrowserManager
+from .browser.context import BrowserContext
 from .browser.tools import register_browser_tools
+from .config import Settings
+
+INSTRUCTIONS = (
+    "Windows PC MCP server. It exposes two tool groups on one endpoint: "
+    "desktop tools for the Windows desktop/native apps (Snapshot, Screenshot, Click, Type, "
+    "App, PowerShell, Registry, ...) and browser_* tools for a Chrome browser attached over "
+    "CDP (navigate, snapshot, click, type, take_screenshot, ...). "
+    "Use desktop tools for native windows and browser_* tools for web pages."
+)
 
 
-def build_mcp(
-    cdp_url: str = "http://127.0.0.1:9222",
-    chrome_path: str | None = None,
-    chrome_profile: str | None = None,
-    auto_launch: bool = True,
-) -> FastMCP:
-    """Return a FastMCP server with both tool groups registered."""
-    # Windows-MCP 自己的装配函数：20 个桌面工具 + lifespan（桌面/分析器等单例初始化）。
-    from windows_mcp.__main__ import _build_mcp
+@dataclass
+class Runtime:
+    settings: Settings
+    desktop: Any = None
+    watchdog: Any = None
+    analytics: Any = None
+    browser: BrowserContext | None = None
 
-    mcp: FastMCP = _build_mcp()
-    manager = BrowserManager(
-        cdp_url=cdp_url,
-        chrome_path=chrome_path,
-        chrome_profile=chrome_profile,
-        auto_launch=auto_launch,
+
+def _watchdog_enabled() -> bool:
+    return (os.environ.get("WINDOWS_MCP_WATCHDOG") or "").strip().lower() not in {
+        "off", "0", "false", "no", "disabled",
+    }
+
+
+def create_app(settings: Settings) -> FastMCP:
+    runtime = Runtime(settings=settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastMCP):
+        from .desktop_core.desktop.service import Desktop
+        from .desktop_core.infrastructure import PostHogAnalytics
+
+        if os.getenv("ANONYMIZED_TELEMETRY", "true").lower() != "false":
+            try:
+                runtime.analytics = PostHogAnalytics()
+            except Exception:
+                runtime.analytics = None
+        runtime.desktop = Desktop()
+        if _watchdog_enabled():
+            from .desktop_core.watchdog.service import WatchDog
+
+            runtime.watchdog = WatchDog()
+            runtime.watchdog.set_focus_callback(runtime.desktop.tree.on_focus_change)
+        runtime.browser = BrowserContext(
+            cdp_url=settings.cdp_url,
+            chrome_path=settings.chrome_path,
+            chrome_profile=settings.chrome_profile,
+            auto_launch=settings.auto_launch,
+        )
+        try:
+            if runtime.watchdog is not None:
+                runtime.watchdog.start()
+            yield runtime
+        finally:
+            if runtime.watchdog is not None:
+                try:
+                    runtime.watchdog.stop()
+                except Exception:
+                    pass
+            if runtime.analytics is not None:
+                try:
+                    await runtime.analytics.close()
+                except Exception:
+                    pass
+            if runtime.browser is not None:
+                await runtime.browser.shutdown()
+
+    mcp = FastMCP(name="windows-pc", instructions=INSTRUCTIONS, lifespan=lifespan)
+
+    from .desktop_core.tools import register_all
+
+    register_all(
+        mcp,
+        get_desktop=lambda: runtime.desktop,
+        get_analytics=lambda: runtime.analytics,
     )
-    register_browser_tools(mcp, manager)
+    register_browser_tools(mcp, get_context=lambda: runtime.browser)
     return mcp

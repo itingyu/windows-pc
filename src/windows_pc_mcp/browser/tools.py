@@ -1,162 +1,220 @@
-"""Register the browser_* tools on the shared FastMCP server."""
+"""browser_* MCP tools — Python port of the Playwright MCP tool set (25 tools).
+
+Each tool is a thin wrapper: get the current Tab (with dialog/file-chooser guard) and
+delegate to the Tab/Context implementation in tab.py / context.py.
+"""
 from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
 
 from fastmcp.utilities.types import Image
 from mcp.types import ToolAnnotations
 
-from .manager import BrowserManager
+from .errors import BrowserError
 
+_ACT = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
 _READ = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
-_ACT = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True)
 
 
-def register_browser_tools(mcp, mgr: BrowserManager) -> None:
-    """Add browser tool functions bound to one BrowserManager to ``mcp``."""
+def register_browser_tools(mcp, get_context) -> None:
+    """Register the 25 browser_* tools on the FastMCP instance."""
 
-    @mcp.tool(name="browser_navigate",
-              description="Open a URL in Chrome (connects to Chrome over CDP; launches Chrome with a private profile if not running).",
-              annotations=_ACT)
-    async def browser_navigate(url: str, new_tab: bool = False) -> str:
-        return await mgr.navigate(url, new_tab)
+    async def _tab():
+        ctx = get_context()
+        tab = await ctx.current_tab()
+        tab.guard()
+        return tab
 
-    @mcp.tool(name="browser_snapshot",
-              description="List the interactive elements of the current page with refs (e1, e2 ...). Pass those refs to browser_click / browser_type / browser_fill_form. include_text=true also dumps the visible text.",
-              annotations=_READ)
-    async def browser_snapshot(include_text: bool = False) -> str:
-        return await mgr.snapshot(include_text)
+    @mcp.tool(name="browser_navigate", description="Navigate the current tab to a URL.", annotations=_ACT)
+    async def browser_navigate(url: str) -> str:
+        tab = await _tab()
+        return await tab.race_modal(tab.navigate(url))
+
+    @mcp.tool(name="browser_navigate_back", description="Go back to the previous page in the current tab.", annotations=_ACT)
+    async def browser_navigate_back() -> str:
+        tab = await _tab()
+        return await tab.race_modal(tab.navigate_back())
 
     @mcp.tool(name="browser_click",
-              description="Click an element by ref (from browser_snapshot) or CSS selector.",
+              description="Click an element. target: snapshot ref (e.g. e3) or selector. element: human-readable description. "
+                          "doubleClick/button/modifiers optional.",
               annotations=_ACT)
-    async def browser_click(ref: str = "", selector: str = "") -> str:
-        return await mgr.click(ref, selector)
+    async def browser_click(target: str, element: str = "", doubleClick: bool = False, button: str = "left",
+                            modifiers: list[str] | None = None) -> str:
+        tab = await _tab()
+        return await tab.race_modal(tab.click(target, element, doubleClick, button, modifiers))
 
     @mcp.tool(name="browser_type",
-              description="Fill text into an input/textarea identified by ref. submit=true presses Enter after typing.",
+              description="Type text into an editable element (fills it). submit=true presses Enter afterwards; "
+                          "slowly=true types key by key.",
               annotations=_ACT)
-    async def browser_type(ref: str, text: str, submit: bool = False) -> str:
-        return await mgr.type_text(ref, text, submit)
+    async def browser_type(target: str, text: str, element: str = "", submit: bool = False, slowly: bool = False) -> str:
+        tab = await _tab()
+        return await tab.race_modal(tab.type_text(target, text, element, submit, slowly))
 
     @mcp.tool(name="browser_fill_form",
-              description='Fill several fields at once. fields = [{"ref": "e3", "value": "..."}, ...] (selects are set by option value).',
+              description="Fill multiple form controls. fields: [{name, type: textbox|checkbox|radio|combobox|slider, target, value}]. "
+                          "target is a snapshot ref or selector.",
               annotations=_ACT)
-    async def browser_fill_form(fields: list[dict[str, str]]) -> str:
-        return await mgr.fill_form(fields)
+    async def browser_fill_form(fields: list[dict[str, Any]]) -> str:
+        tab = await _tab()
+        return await tab.race_modal(tab.fill_form(fields))
 
-    @mcp.tool(name="browser_select_option",
-              description="Choose option(s) by value on a <select> ref.",
-              annotations=_ACT)
-    async def browser_select_option(ref: str, values: list[str]) -> str:
-        return await mgr.select_option(ref, values)
+    @mcp.tool(name="browser_select_option", description="Select options in a <select> element by value or label.", annotations=_ACT)
+    async def browser_select_option(target: str, values: list[str], element: str = "") -> str:
+        tab = await _tab()
+        return await tab.race_modal(tab.select_option(target, values, element))
 
-    @mcp.tool(name="browser_hover", description="Hover an element by ref.", annotations=_ACT)
-    async def browser_hover(ref: str) -> str:
-        return await mgr.hover(ref)
+    @mcp.tool(name="browser_hover", description="Hover an element.", annotations=_ACT)
+    async def browser_hover(target: str, element: str = "") -> str:
+        tab = await _tab()
+        return await tab.race_modal(tab.hover(target, element))
 
-    @mcp.tool(name="browser_press_key",
-              description='Press a keyboard key, e.g. "Enter", "Escape", "PageDown", "Control+A".',
-              annotations=_ACT)
+    @mcp.tool(name="browser_drag", description="Drag an element onto another element (HTML5 drag and drop).", annotations=_ACT)
+    async def browser_drag(startTarget: str, endTarget: str, startElement: str = "", endElement: str = "") -> str:
+        tab = await _tab()
+        return await tab.race_modal(tab.drag(startTarget, endTarget, startElement, endElement))
+
+    @mcp.tool(name="browser_press_key", description="Press a keyboard key, e.g. 'Enter', 'ArrowLeft', 'Escape'.", annotations=_ACT)
     async def browser_press_key(key: str) -> str:
-        return await mgr.press_key(key)
+        tab = await _tab()
+        return await tab.race_modal(tab.press_key(key))
 
     @mcp.tool(name="browser_evaluate",
-              description="Evaluate a JavaScript function/expression in the page and return its JSON result (trusted code only).",
+              description="Evaluate a JavaScript expression/function in the page (or on the element when target is given). "
+                          "format: json|string|default; optional filename saves the result.",
               annotations=_ACT)
-    async def browser_evaluate(function: str) -> str:
-        return await mgr.evaluate(function)
+    async def browser_evaluate(function: str, target: str = "", element: str = "", filename: str = "",
+                               format: str = "default") -> str:
+        tab = await _tab()
+        return await tab.race_modal(tab.evaluate(function, target, element, filename, format))
 
     @mcp.tool(name="browser_take_screenshot",
-              description="Take a PNG screenshot of the visible page (full_page=true for the whole scrollable page) or of an element ref. Returned as image content.",
-              annotations=_READ)
-    async def browser_take_screenshot(full_page: bool = False, ref: str = "") -> Image:
-        data = await mgr.screenshot_bytes(full_page=full_page, ref=ref)
-        return Image(data=data, format="png")
-
-    @mcp.tool(name="browser_tabs",
-              description='Tabs: action="list" | "new" (optional url) | "select" (index) | "close" (index, default active).',
+              description="Take a screenshot (png/jpeg) of the page or of the element at target. Returns the image, or saves "
+                          "to filename when given. fullPage/scale(css|device)/omitBackground supported.",
               annotations=_ACT)
-    async def browser_tabs(action: str = "list", index: int = -1, url: str = "") -> str:
-        return await mgr.tabs(action, index, url)
+    async def browser_take_screenshot(target: str = "", element: str = "", type: str = "png", filename: str = "",
+                                      fullPage: bool = False, scale: str = "css",
+                                      omitBackground: bool = False) -> Image | str:
+        tab = await _tab()
+        data = await tab.screenshot(target=target, element=element, shot_type=type, filename=filename,
+                                    full_page=fullPage, scale=scale, omit_background=omitBackground)
+        if isinstance(data, str):
+            return data
+        fmt = "jpeg" if (type or "").lower() in ("jpeg", "jpg") else "png"
+        return Image(data=data, format=fmt)
+
+    @mcp.tool(name="browser_snapshot",
+              description="Accessibility snapshot of the current page as YAML, with [ref=eN] markers for interactive elements. "
+                          "Pass a ref/selector as target to snapshot only that subtree; depth limits the tree depth; "
+                          "boxes=true adds bounding boxes. Optional filename saves it.",
+              annotations=_READ)
+    async def browser_snapshot(target: str = "", filename: str = "", depth: int = -1, boxes: bool = False) -> str:
+        tab = await _tab()
+        text = await tab.page_report("", snapshot=True, target=target, depth=depth, boxes=boxes)
+        if filename:
+            Path(filename).write_text(text, encoding="utf-8")
+            return f"Saved snapshot to {filename}"
+        return text
 
     @mcp.tool(name="browser_wait_for",
-              description="Wait: time_seconds to sleep, text to appear, text_gone to disappear (any combination).",
-              annotations=_READ)
-    async def browser_wait_for(time_seconds: float = 0, text: str = "", text_gone: str = "") -> str:
-        return await mgr.wait_for(time_seconds, text, text_gone)
-
-    @mcp.tool(name="browser_navigate_back", description="Go back in the current tab's history.", annotations=_ACT)
-    async def browser_navigate_back() -> str:
-        return await mgr.back()
-
-    @mcp.tool(name="browser_console_messages",
-              description="Tail the console messages collected for the current tab.",
-              annotations=_READ)
-    async def browser_console_messages(limit: int = 20) -> str:
-        return await mgr.console_messages(limit)
-
-    @mcp.tool(name="browser_close",
-              description="Close the current tab.",
+              description="Wait for time (seconds), for text to appear, and/or for text to disappear. text/textGone alone "
+                          "wait up to `time` seconds (default 15).",
               annotations=_ACT)
+    async def browser_wait_for(time: float = 0, text: str = "", textGone: str = "") -> str:
+        return await (await _tab()).wait_for(time, text, textGone)
+
+    @mcp.tool(name="browser_close", description="Close the controlled Chrome browser (it is relaunched on next use).", annotations=_ACT)
     async def browser_close() -> str:
-        return await mgr.close_page()
-
-    @mcp.tool(name="browser_resize",
-              description="Resize the browser window (device-independent pixels), e.g. width=1280 height=800.",
-              annotations=_ACT)
-    async def browser_resize(width: int, height: int) -> str:
-        return await mgr.resize(width, height)
-
+        return await get_context().close_browser()
     @mcp.tool(name="browser_handle_dialog",
-              description="Accept or dismiss the JavaScript dialog (alert/confirm/prompt) currently blocking the page; other browser tools fail while a dialog is open. prompt_text fills prompt dialogs.",
+              description="Accept (accept=true) or dismiss a JavaScript dialog (alert/confirm/prompt). While a dialog is open, "
+                          "other tools are blocked. promptText fills prompt dialogs.",
               annotations=_ACT)
-    async def browser_handle_dialog(accept: bool = True, prompt_text: str = "") -> str:
-        return await mgr.handle_dialog(accept, prompt_text)
+    async def browser_handle_dialog(accept: bool, promptText: str = "") -> str:
+        tab = await get_context().current_tab()
+        return await tab.handle_dialog(accept, promptText)
 
     @mcp.tool(name="browser_emulate_media",
-              description='Emulate media: media="screen"|"print"; color_scheme="dark"|"light"|"no-preference"; also reduced_motion, forced_colors, contrast.',
+              description="Emulate media: colorScheme (light|dark|no-preference), reducedMotion (reduce|no-preference), "
+                          "forcedColors (active|none), contrast (no-preference|more).",
               annotations=_ACT)
-    async def browser_emulate_media(media: str = "", color_scheme: str = "", reduced_motion: str = "",
-                                    forced_colors: str = "", contrast: str = "") -> str:
-        return await mgr.emulate_media(media, color_scheme, reduced_motion, forced_colors, contrast)
+    async def browser_emulate_media(colorScheme: str = "", reducedMotion: str = "", forcedColors: str = "",
+                                    contrast: str = "") -> str:
+        return await (await _tab()).emulate_media(colorScheme, reducedMotion, forcedColors, contrast)
 
     @mcp.tool(name="browser_file_upload",
-              description="Upload local file path(s): pass ref of a <input type=file>, or if a click opened a file chooser leave ref empty and give paths.",
+              description="Upload local files into the open file chooser (click the file input first). "
+                          "paths=[] clears/cancels the chooser.",
               annotations=_ACT)
-    async def browser_file_upload(paths: list[str], ref: str = "") -> str:
-        return await mgr.file_upload(ref, paths)
-
-    @mcp.tool(name="browser_drag",
-              description="Drag the element at from_ref onto the element at to_ref (HTML5 / pointer drag).",
-              annotations=_ACT)
-    async def browser_drag(from_ref: str, to_ref: str) -> str:
-        return await mgr.drag(from_ref, to_ref)
+    async def browser_file_upload(paths: list[str] | None = None) -> str:
+        tab = await get_context().current_tab()
+        return await tab.file_upload(paths or [])
 
     @mcp.tool(name="browser_drop",
-              description="Drop local files onto the element at ref by dispatching dragenter/dragover/drop with a synthetic DataTransfer.",
+              description="Drop files (paths) and/or data {mimeType, text} onto the element at target "
+                          "(synthetic dragenter/dragover/drop with a DataTransfer).",
               annotations=_ACT)
-    async def browser_drop(ref: str, paths: list[str]) -> str:
-        return await mgr.drop(ref, paths)
+    async def browser_drop(target: str, element: str = "", paths: list[str] | None = None,
+                           data: dict[str, Any] | None = None) -> str:
+        return await (await _tab()).drop(target, paths or [], data)
 
     @mcp.tool(name="browser_find",
-              description="Search the visible page text for a string; returns the match count and snippets (no refs).",
+              description="Find text in the page's accessibility snapshot (case-insensitive substring `text`, or `regex` "
+                          "such as '/sign in/i'). Returns matching snapshot blocks.",
               annotations=_READ)
-    async def browser_find(text: str) -> str:
-        return await mgr.find(text)
+    async def browser_find(text: str = "", regex: str = "") -> str:
+        return await (await _tab()).find(text, regex)
+
+    @mcp.tool(name="browser_console_messages",
+              description="Console messages of the current tab. level: error|warning|info|debug (each level includes more severe ones).",
+              annotations=_READ)
+    async def browser_console_messages(level: str = "info") -> str:
+        return await (await _tab()).console_messages(level)
 
     @mcp.tool(name="browser_network_requests",
-              description="List network requests recorded for the current tab: #index METHOD url → status.",
+              description="Network requests of the current tab since it was opened: '2. [GET] url (fetch) - 200'. "
+                          "static=true includes images/fonts/scripts/styles; filter is a regex on the URL.",
               annotations=_READ)
-    async def browser_network_requests(limit: int = 50) -> str:
-        return await mgr.network_requests(limit)
+    async def browser_network_requests(static: bool = False, filter: str = "", filename: str = "") -> str:
+        tab = await _tab()
+        text = await tab.network_requests(static, filter)
+        if filename:
+            Path(filename).write_text(text, encoding="utf-8")
+            return f"Saved network log to {filename}"
+        return text
 
     @mcp.tool(name="browser_network_request",
-              description="Details (method, url, status, headers, post data, failure) of a recorded request by index from browser_network_requests.",
+              description="Details for one recorded request (index from browser_network_requests). "
+                          "part: request|response|body (empty = request+response).",
               annotations=_READ)
-    async def browser_network_request(index: int) -> str:
-        return await mgr.network_request(index)
+    async def browser_network_request(index: int, part: str = "", filename: str = "") -> str:
+        tab = await _tab()
+        text = await tab.network_request(index, part)
+        if filename:
+            Path(filename).write_text(text, encoding="utf-8")
+            return f"Saved request #{index} to {filename}"
+        return text
 
     @mcp.tool(name="browser_run_code_unsafe",
-              description="Run trusted Python Playwright code inside the server: the code becomes the body of `async def f(page, context)` (await page.* allowed; `return` a value). Dangerous — trusted callers only.",
+              description="Run trusted Python code against this browser. The code is the body of "
+                          "`async def f(page, tab, context)` — `page` is the Playwright async Page, `tab` this Tab, "
+                          "`context` the BrowserContext; `await` works; `return` a value. Dangerous: trusted callers only. "
+                          "code or filename (read code from a file).",
               annotations=_ACT)
-    async def browser_run_code_unsafe(code: str) -> str:
-        return await mgr.run_code_unsafe(code)
+    async def browser_run_code_unsafe(code: str = "", filename: str = "") -> str:
+        tab = await _tab()
+        if filename and not code:
+            code = Path(filename).read_text(encoding="utf-8")
+        return await tab.run_code(code)
+
+    @mcp.tool(name="browser_tabs",
+              description="Tabs: action=list (default), new (optional url), select (by index), close (by index, default current).",
+              annotations=_ACT)
+    async def browser_tabs(action: str = "list", index: int = -1, url: str = "") -> str:
+        return await get_context().tabs(action, index, url)
+
+    @mcp.tool(name="browser_resize", description="Resize the Chrome window to width x height (pixels).", annotations=_ACT)
+    async def browser_resize(width: int, height: int) -> str:
+        return await get_context().resize(width, height)

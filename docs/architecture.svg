@@ -7,7 +7,7 @@
 </defs>
 <rect width="1400" height="800" fill="#F5F8FC"/>
 <text x="40" y="42" font-size="24" font-weight="700" fill="#0F172A">windows-pc-mcp — 单服务双工具组（Python · 端口 8931）</text>
-<text x="40" y="66" font-size="13" fill="#64748B">一个 FastMCP 进程 = 桌面 20 工具（源码 src/windows_mcp，基于 Windows-MCP 0.8.5）+ 浏览器 25 个 browser_* 工具（Playwright over CDP）</text>
+<text x="40" y="66" font-size="13" fill="#64748B">一个 Python 包 windows_pc_mcp = 桌面 20 工具（desktop_core，内联 Windows-MCP 0.8.5 源码）+ 浏览器 25 个 browser_* 工具（纯 Python 重写，Playwright over CDP）</text>
 
 <rect x="40" y="100" width="300" height="130" rx="12" fill="#EEF4FF" stroke="#5B8DEF" stroke-width="1.5"/>
 <text x="60" y="128" font-size="15" font-weight="700" fill="#1E3A8A">MCP 客户端（Minis 等）</text>
@@ -19,12 +19,12 @@
 <text x="376" y="184" font-size="11.5" fill="#64748B">/mcp</text>
 
 <rect x="420" y="100" width="940" height="480" rx="14" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="440" y="128" font-size="16" font-weight="700" fill="#1E3A8A">windows-pc-mcp 0.2.0 · Python · FastMCP streamable-http · 监听 100.64.0.4:8931</text>
+<text x="440" y="128" font-size="16" font-weight="700" fill="#1E3A8A">windows-pc-mcp 0.3.0 · 一个 Python 包 · 一个 FastMCP + Runtime · 100.64.0.4:8931</text>
 <text x="440" y="148" font-size="11.5" fill="#475569">AuthKeyMiddleware(Bearer) + IPAllowlistMiddleware(100.64.0.0/10) —— 复用 windows-mcp 的 HTTP 中间件</text>
 
 <rect x="440" y="160" width="440" height="190" rx="10" fill="#EFF6FF" stroke="#2563EB"/>
-<text x="456" y="184" font-size="13" font-weight="700" fill="#1E3A8A">桌面工具 · 20 个（源码 src/windows_mcp，fork 0.8.5）</text>
-<text x="456" y="208" font-size="11.5" fill="#334155">工厂：windows_mcp.__main__._build_mcp()</text>
+<text x="456" y="184" font-size="13" font-weight="700" fill="#1E3A8A">桌面工具 · 20 个（src/windows_pc_mcp/desktop_core）</text>
+<text x="456" y="208" font-size="11.5" fill="#334155">Runtime + 同一 lifespan：Desktop / WatchDog / Analytics / Browser</text>
 <text x="456" y="228" font-size="11.5" fill="#334155">注册：tools.register_all(mcp) + lifespan（desktop/ 等单例）</text>
 <text x="456" y="252" font-size="11.5" fill="#334155">Snapshot · Screenshot · Click · Type · Scroll · Move</text>
 <text x="456" y="272" font-size="11.5" fill="#334155">Shortcut · Wait · WaitFor · Scrape · MultiSelect · MultiEdit</text>
@@ -48,11 +48,11 @@
 <text x="916" y="260" font-size="11.5" fill="#166534">find · drop · emulate_media · run_code_unsafe · console</text>
 <line x1="1120" y1="280" x2="1120" y2="306" stroke="#D97706" stroke-width="2.5" marker-end="url(#ao)"/>
 <rect x="900" y="310" width="440" height="120" rx="10" fill="#FFF7E6" stroke="#D97706"/>
-<text x="916" y="334" font-size="13" font-weight="700" fill="#92400E">BrowserManager（Playwright async）</text>
-<text x="916" y="356" font-size="11.5" fill="#78350F">ensure()：connect_over_cdp → 失败则自动启动 Chrome</text>
-<text x="916" y="374" font-size="11.5" fill="#78350F">page() 当前标签 / tabs list·new·select·close</text>
-<text x="916" y="392" font-size="11.5" fill="#78350F">snapshot()：注入 data-winpc-ref="eN"；click/type 按 ref 定位</text>
-<text x="916" y="414" font-size="11.5" fill="#78350F">screenshot(png) / fill / press / evaluate</text>
+<text x="916" y="334" font-size="13" font-weight="700" fill="#92400E">BrowserContext + Tab（Playwright async）</text>
+<text x="916" y="356" font-size="11.5" fill="#78350F">ensure()：connect_over_cdp → 失败则自动拉起 Chrome</text>
+<text x="916" y="374" font-size="11.5" fill="#78350F">Tab：当前标签 / tabs list·new·select·close</text>
+<text x="916" y="392" font-size="11.5" fill="#78350F">snapshot：aria_snapshot(mode="ai") → page.get_by_ref(ref)</text>
+<text x="916" y="414" font-size="11.5" fill="#78350F">screenshot / fill / evaluate / 网络记录 / race_modal 对话框</text>
 <line x1="1120" y1="430" x2="1120" y2="446" stroke="#475569" stroke-width="2.5" marker-end="url(#ao)"/>
 <text x="1132" y="443" font-size="11.5" fill="#475569">CDP</text>
 <rect x="900" y="450" width="440" height="120" rx="10" fill="#E2E8F0" stroke="#475569"/>
@@ -60,7 +60,7 @@
 <text x="916" y="496" font-size="11.5" fill="#334155">--remote-debugging-port=9222，只绑 127.0.0.1</text>
 <text x="916" y="514" font-size="11.5" fill="#334155">自带 profile 保留登录态；被关掉后 start.ps1 重新拉起</text>
 <text x="916" y="532" font-size="11.5" fill="#334155">DOM / 截图 / 输入都经 Playwright(CDP)</text>
-<text x="916" y="554" font-size="11.5" fill="#64748B">（旧的 Node 版 Playwright MCP 与独立 windows-mcp 已不再使用）</text>
+<text x="916" y="554" font-size="11.5" fill="#64748B">（纯 Python：Playwright MCP 后端移植，不再需要 Node / @playwright/mcp）</text>
 
 <rect x="40" y="612" width="440" height="96" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-dasharray="6 4"/>
 <text x="56" y="636" font-size="12.5" font-weight="700" fill="#334155">计划任务 MinisWindowsPC（/it 登录自启）</text>
@@ -78,6 +78,6 @@
 <text x="966" y="674" font-size="11.5" fill="#475569">9222 只绑回环，不对 tailnet 开放</text>
 <text x="966" y="694" font-size="11.5" fill="#475569">无令牌 → 401；IP 不在白名单 → 403</text>
 
-<text x="40" y="742" font-size="12" fill="#64748B">源码：__main__.py（click CLI）· server.py（组装 build_mcp）· browser/manager.py · browser/tools.py · 桌面源码 src/windows_mcp（fork 自 Windows-MCP 0.8.5，MIT）</text>
+<text x="40" y="742" font-size="12" fill="#64748B">源码：__main__.py · config.py · security.py · server.py（Runtime+lifespan）· browser/{context,tab,tools}.py · desktop_core/（内联 Windows-MCP 0.8.5）</text>
 <text x="40" y="764" font-size="12" fill="#64748B">MCP 客户端 → 一个端口 → 45 个工具（桌面 20 + 浏览器 25）：同一进程、同一鉴权、同一 IP 白名单。</text>
 </svg>

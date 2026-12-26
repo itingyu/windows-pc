@@ -1,1 +1,1 @@
-"""Chrome control over CDP using Playwright (browser_* MCP tools)."""
+"""windows-pc-mcp browser package — a Python port of the Playwright MCP tool backend."""
