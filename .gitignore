@@ -1,0 +1,6 @@
+*.log
+key.txt
+*.tmp
+node_modules/
+.venv/
+__pycache__/
