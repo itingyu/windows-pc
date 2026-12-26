@@ -50,7 +50,9 @@ def create_app(settings: Settings) -> FastMCP:
         from .desktop_core.desktop.service import Desktop
         from .desktop_core.infrastructure import PostHogAnalytics
 
-        if os.getenv("ANONYMIZED_TELEMETRY", "true").lower() != "false":
+        # Telemetry is OFF by default (desktop_core upstream defaults to on); set
+        # ANONYMIZED_TELEMETRY=true/1/yes to opt in.
+        if os.getenv("ANONYMIZED_TELEMETRY", "false").strip().lower() in {"1", "true", "yes", "on"}:
             try:
                 runtime.analytics = PostHogAnalytics()
             except Exception:

@@ -1,7 +1,7 @@
 <#
   windows-pc-mcp · start.ps1
   1) ensure Chrome is running in this desktop session with CDP on 127.0.0.1:<CdpPort>
-  2) start the unified MCP server (desktop 20 + browser 14 tools) on <BindHost>:<Port>
+  2) start the unified MCP server (desktop 20 + browser 25 tools) on <BindHost>:<Port>
   Used by the scheduled task (run at logon, interactive session) or manually:
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1
 #>
@@ -54,7 +54,7 @@ if (-not (Test-Path $KeyFile)) {
 }
 $key = (Get-Content $KeyFile -Raw).Trim()
 
-$srvArgs = @('serve', '--host', $BindHost, '--port', "$Port", '--auth-key', $key,
+$srvArgs = @('serve', '--host', $BindHost, '--port', "$Port", '--auth-key-file', $KeyFile,
              '--ip-allowlist', '100.64.0.0/10', '--cdp-url', "http://127.0.0.1:$CdpPort",
              '--chrome-profile', $ChromeProfile)
 if ($ChromePath) { $srvArgs += @('--chrome-path', $ChromePath) }

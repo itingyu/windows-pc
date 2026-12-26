@@ -48,6 +48,7 @@ class BrowserContext:
         self._browser: Browser | None = None
         self._tabs: list[Tab] = []
         self._current: Tab | None = None
+        self.lock = asyncio.Lock()   # serializes all browser tool calls (one shared Chrome)
 
     async def _connect(self) -> None:
         if self._pw is None:
@@ -167,8 +168,10 @@ class BrowserContext:
                 idx = len(tabs) - 1
             if idx >= len(tabs):
                 raise BrowserError(f"tab index {idx} out of range (0..{len(tabs) - 1})")
+            was_current = tabs[idx] is self._current
             await tabs[idx].page.close()
-            self._current = None
+            if was_current:
+                self._current = None          # sync_tabs picks a neighbour; non-current close keeps current
             left = await self.sync_tabs()
             return f"Closed tab {idx}. Open tabs: {len(left)}"
         raise BrowserError("action must be one of: list, new, select, close")

@@ -54,6 +54,9 @@ class Tab:
         self.owner = owner            # BrowserContext
         self.console: list[dict] = []
         self.requests: list[dict] = []
+        self._req_by_id: dict[int, dict] = {}
+        self._req_seq = 0
+        self._req_max = 1000
         self.dialog: Dialog | None = None
         self.file_chooser: FileChooser | None = None
         self._dialog_event = asyncio.Event()
@@ -137,11 +140,12 @@ class Tab:
 
     def _net_entry(self, request: Any) -> dict:
         rid = id(request)
-        for ent in self.requests:
-            if ent.get("_req_id") == rid:
-                return ent
+        ent = self._req_by_id.get(rid)
+        if ent is not None:
+            return ent
+        self._req_seq += 1
         ent: dict[str, Any] = {
-            "index": len(self.requests) + 1,
+            "index": self._req_seq,
             "method": request.method,
             "url": request.url,
             "resource_type": request.resource_type,
@@ -165,6 +169,12 @@ class Tab:
         except Exception:
             pass
         self.requests.append(ent)
+        self._req_by_id[rid] = ent
+        while len(self.requests) > self._req_max:
+            old = self.requests.pop(0)
+            self._req_by_id.pop(old.get("_req_id"), None)
+            old["_response"] = None
+            old.clear()
         return ent
 
     def _on_request(self, request: Any) -> None:
@@ -330,6 +340,13 @@ class Tab:
                     await loc.check(timeout=8000)
             elif ftype == "combobox":
                 await self._select(loc, [value])
+            elif ftype == "slider":
+                await loc.evaluate(
+                    "(el, v) => { el.value = v;"
+                    " el.dispatchEvent(new Event('input', {bubbles: true}));"
+                    " el.dispatchEvent(new Event('change', {bubbles: true})); }",
+                    value,
+                )
             else:
                 await loc.fill(value, timeout=8000)
             done.append(str(f.get("name") or target))
@@ -575,8 +592,12 @@ class Tab:
             if resp is None:
                 raise BrowserError("No response captured for this request.")
             try:
-                body = (await resp.body())[:5000]
-                doc["body"] = body.decode("utf-8", "replace")
+                cl = (entry.get("response_headers") or {}).get("content-length")
+                if cl and cl.isdigit() and int(cl) > 1_000_000:
+                    doc["body"] = f"(skipped: response too large, Content-Length {cl})"
+                else:
+                    body = (await resp.body())[:5000]
+                    doc["body"] = body.decode("utf-8", "replace")
             except Exception as exc:
                 doc["body"] = f"(unavailable: {exc})"
         return json.dumps(doc, ensure_ascii=False, default=str)[:12000]

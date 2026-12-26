@@ -1,6 +1,6 @@
 ---
 name: windows-pc
-description: "操控 Windows 台式机（desktop-cr0ou09 / 100.64.0.4）的桌面、原生应用和 Chrome 浏览器：统一 MCP 服务 windows-pc（http://100.64.0.4:8931/mcp，Bearer，windows-pc-mcp 0.3.0：一个 Python 包 + 一个 FastMCP 进程）。桌面用 desktop_core（Windows-MCP 0.8.5 源码内联）的 Snapshot/Screenshot/Click/Type/App/PowerShell/Clipboard/Registry 等 20 个工具；网页用 Python 重写的 25 个 browser_* 工具（browser_navigate、browser_snapshot、browser_click、browser_type、browser_take_screenshot、browser_network_requests…）。触发词：Windows 桌面、电脑上点一下、电脑键鼠、打开电脑上的应用、电脑截屏、看电脑屏幕、windows-mcp、windows-pc、Windows 浏览器、电脑浏览器、browser_navigate、browser_snapshot…"
+description: "操控 Windows 台式机（desktop-cr0ou09 / 100.64.0.4）的桌面、原生应用和 Chrome 浏览器：统一 MCP 服务 windows-pc（http://100.64.0.4:8931/mcp，Bearer，windows-pc-mcp 0.3.1：一个 Python 包 + 一个 FastMCP 进程）。桌面用 desktop_core（Windows-MCP 0.8.5 源码内联）的 Snapshot/Screenshot/Click/Type/App/PowerShell/Clipboard/Registry 等 20 个工具；网页用 Python 重写的 25 个 browser_* 工具（browser_navigate、browser_snapshot、browser_click、browser_type、browser_take_screenshot、browser_network_requests…）。触发词：Windows 桌面、电脑上点一下、电脑键鼠、打开电脑上的应用、电脑截屏、看电脑屏幕、windows-mcp、windows-pc、Windows 浏览器、电脑浏览器、browser_navigate、browser_snapshot…"
 version: 3.0.0
 ---
 
@@ -49,3 +49,4 @@ version: 3.0.0
 - **挂起**：页面有 dialog/file chooser 没处理时浏览器工具被拦截——先 `browser_handle_dialog` / `browser_file_upload`。
 - **ref 失效**：快照后导航/刷新/切标签，旧 ref 报错 → 重新 `browser_snapshot`。
 - 服务挂了看 `H:\Users\itingyu\windows-pc\server.log`；`schtasks /end`+`/run` 重启；Chrome 被关掉会被 `start.ps1` 重新拉起。
+- 并发：所有 `browser_*` 调用在服务端由 `BrowserContext.lock` 串行排队（`browser_wait_for` 长时间等待也会占锁）。

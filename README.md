@@ -110,12 +110,15 @@ curl.exe -sS -o NUL -w "%{http_code}\n" http://100.64.0.4:8931/mcp   # 401（无
 要点：
 - **ref 由 Playwright 原生 AI 快照产生**（`e3` 或带帧前缀 `f1e15`），用 `page.get_by_ref()` 解析；页面跳转/刷新后旧 ref 失效，重新 `browser_snapshot`。
 - **模态状态**：出现 JS dialog / file chooser 时，触发它的动作会**立即返回** `### Modal state`（不再等 8 秒超时），其它工具报 `Tool blocked: a alert dialog is open…`；处理 `browser_handle_dialog` / `browser_file_upload` 后恢复。
-- **网络/控制台**：每个 Tab 用 `page.on("request"/"response"/"requestfailed"/"console")` 记录（各 1000 条）；`network_request(part="body")` 拉响应正文前 5000 字符。
+- **网络/控制台**：每个 Tab 用 `page.on("request"/"response"/"requestfailed"/"console")` 记录，均最多 1000 条（网络条目用 `id(request)` 字典 O(1) 查找，满后挤掉最旧）；`network_request(part="body")` 拉响应正文前 5000 字符，`Content-Length > 1 MB` 直接跳过。
+- **串行化**：所有 `browser_*` 调用经 `BrowserContext.lock` 排队执行（多会话/并发调用不会抢同一 Tab）；对话框/文件选择器期间 `browser_tabs`/`browser_resize`/`browser_close` 也会被守卫拦截。
 - 浏览器工具实现在 `browser/tab.py`（动作）与 `browser/context.py`（连接/标签页）；每个动作末尾自动附上最新页面快照。
+- `browser_fill_form` 的 `slider` 用 `evaluate` 设值并派发 `input`/`change`；关闭非当前标签页不会切走当前标签页。
 
 ## 安全
 
-- 只绑 tailnet 地址 + 防火墙只放行 `100.64.0.0/10`；Bearer 必开（`--auth-key`），不要绑 `0.0.0.0` 到公网。
+- 只绑 tailnet 地址 + 防火墙只放行 `100.64.0.0/10`；Bearer 必开（`--auth-key-file` 传文件，避免令牌出现在命令行），不要绑 `0.0.0.0` 到公网。
+- 遥测默认关闭（`desktop_core` 上游默认开 PostHog）；需要时设 `ANONYMIZED_TELEMETRY=true` 才启用。
 - `browser_evaluate` / `browser_run_code_unsafe` / `PowerShell` 是真执行代码；`run_code_unsafe` 跑在服务进程里，等价于本机 Python。
 - Chrome 的 CDP 9222 仅绑 `127.0.0.1`；Chrome 136+ 要求配独立 `--user-data-dir`（`start.ps1` 已用独立 profile）。
 - 服务和 Chrome 必须跑在「登录的桌面会话」（计划任务 `/it`）；ssh 的 session 0 看不到桌面。
