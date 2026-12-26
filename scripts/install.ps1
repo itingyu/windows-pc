@@ -15,6 +15,9 @@ param(
   [string]$AllowCidr = '',
   [string]$TaskName = 'WindowsPCMCP',
   [string]$RepoPath = '',
+  [string]$ToolSet = 'all',
+  [string]$ExcludeTools = '',
+  [switch]$BriefTools,
   [switch]$SkipInstall,
   [switch]$SkipTasks
 )
@@ -53,6 +56,9 @@ if (-not $SkipTasks) {
   "== scheduled task $TaskName (at logon, interactive session)"
   $taskArgs = '-BindHost ' + $BindHost + ' -Port ' + $Port
   if ($AllowCidr) { $taskArgs += ' -AllowCidr ' + $AllowCidr }
+  if ($ToolSet -and $ToolSet -ne 'all') { $taskArgs += ' -ToolSet ' + $ToolSet }
+  if ($ExcludeTools) { $taskArgs += ' -ExcludeTools "' + $ExcludeTools + '"' }
+  if ($BriefTools) { $taskArgs += ' -BriefTools' }
   $tr = 'powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $startScript + '" ' + $taskArgs
   & schtasks /create /tn $TaskName /tr $tr /sc onlogon /it /f
 

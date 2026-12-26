@@ -22,3 +22,7 @@ class Settings:
     chrome_path: str | None = None
     chrome_profile: str | None = None
     auto_launch: bool = True
+    # --- tool surface ---
+    tools: str = "all"                        # all | browser | desktop
+    exclude_tools: tuple[str, ...] = ()       # tool names to leave out
+    brief_tools: bool = False                 # shorten tool descriptions to one sentence

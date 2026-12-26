@@ -1,7 +1,7 @@
 <#
   windows-pc-mcp · start.ps1
   1) ensure Chrome is running in this desktop session with CDP on 127.0.0.1:<CdpPort>
-  2) start the unified MCP server (desktop 20 + browser 25 tools) on <BindHost>:<Port>
+  2) start the unified MCP server (desktop 20 + browser 26 tools) on <BindHost>:<Port>
   Used by the scheduled task (run at logon, interactive session) or manually:
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1
 #>
@@ -13,7 +13,10 @@ param(
   [string]$ChromeProfile = (Join-Path $env:LOCALAPPDATA 'windows-pc-mcp\chrome-profile'),
   [string]$DataDir = (Join-Path $env:USERPROFILE 'windows-pc'),
   [string]$ChromePath = '',
-  [string]$KeyFile = ''
+  [string]$KeyFile = '',
+  [string]$ToolSet = 'all',        # all | browser | desktop
+  [string]$ExcludeTools = '',      # comma separated tool names to leave out
+  [switch]$BriefTools              # shorten tool descriptions (fewer tokens)
 )
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force $DataDir, $ChromeProfile | Out-Null
@@ -59,4 +62,7 @@ $srvArgs = @('serve', '--host', $BindHost, '--port', "$Port", '--auth-key-file',
              '--cdp-url', "http://127.0.0.1:$CdpPort", '--chrome-profile', $ChromeProfile)
 if ($AllowCidr) { $srvArgs += @('--ip-allowlist', $AllowCidr) }
 if ($ChromePath) { $srvArgs += @('--chrome-path', $ChromePath) }
+if ($ToolSet) { $srvArgs += @('--tools', $ToolSet) }
+if ($ExcludeTools) { $srvArgs += @('--exclude-tools', $ExcludeTools) }
+if ($BriefTools) { $srvArgs += '--brief-tools' }
 & $exe @srvArgs *>> $log

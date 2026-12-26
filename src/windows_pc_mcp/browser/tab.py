@@ -755,3 +755,74 @@ class Tab:
             return json.dumps(result, ensure_ascii=False, default=str)[:12000]
         except Exception:
             return str(result)[:12000]
+
+    # ----- batch -------------------------------------------------------------
+    async def batch(self, steps: list[Any]) -> str:
+        """Run several actions in one call; stop on dialog/error; one summary + one snapshot."""
+        routes = {
+            "navigate": (self.navigate, None),
+            "navigate_back": (self.navigate_back, None),
+            "click": (self.click, None),
+            "type": (self.type_text, None),
+            "fill_form": (self.fill_form, None),
+            "select_option": (self.select_option, None),
+            "hover": (self.hover, None),
+            "drag": (self.drag, None),
+            "press_key": (self.press_key, None),
+            "evaluate": (self.evaluate, None),
+            "wait_for": (self.wait_for, None),
+        }
+        import inspect
+        plan: list[tuple[str, Any, dict[str, Any]]] = []
+        if not isinstance(steps, list) or not steps:
+            raise BrowserError("steps must be a non-empty list of {action, ...args}")
+        for i, step in enumerate(steps, 1):
+            if isinstance(step, str):
+                step = {"action": step}
+            if not isinstance(step, dict):
+                raise BrowserError(f"step {i}: must be an object or action name")
+            action = str(step.get("action") or "").strip()
+            if action.startswith("browser_"):
+                action = action[7:]
+            action = _snake(action)
+            if action not in routes:
+                raise BrowserError(f"step {i}: unknown action {action!r}; use one of {sorted(routes)}")
+            args = step.get("args") or {}
+            if not isinstance(args, dict):
+                raise BrowserError(f"step {i}: args must be an object")
+            merged = {_snake(k): v for k, v in args.items()}
+            merged.update({_snake(k): v for k, v in step.items() if k not in ("action", "args")})
+            fn = routes[action][0]
+            try:
+                sig = inspect.signature(fn)
+                sig.bind(**merged)
+            except TypeError as exc:
+                raise BrowserError(f"step {i} ({action}): {exc}") from exc
+            plan.append((action, fn, merged))
+
+        lines: list[str] = []
+        n = len(plan)
+        for i, (action, fn, kw) in enumerate(plan, 1):
+            try:
+                r = await self.race_modal(fn(**kw))
+            except Exception as exc:
+                msg = " ".join(str(exc).split())[:300]
+                lines.append(f"- STOPPED at step {i}/{n} ({action}): {type(exc).__name__}: {msg}")
+                return "### Batch\n" + "\n".join(lines)
+            if str(r).startswith("### Modal state"):
+                lines.insert(0, f"### Batch: {i - 1}/{n} ok, stopped at step {i} ({action}) by a modal")
+                lines.append(f"- {i} ({action}): interrupted by modal")
+                return "\n".join(lines) + "\n\n" + str(r)
+            brief = str(r).split("\n\n### Page")[0].strip().replace("\n", " ")
+            brief = " ".join(brief.split())
+            if len(brief) > 300:
+                brief = brief[:297] + "..."
+            lines.append(f"- {i} ok {action}: {brief}")
+        header = f"### Batch: {n}/{n} steps ok"
+        return await self.page_report(header + "\n" + "\n".join(lines))
+
+
+def _snake(name: str) -> str:
+    """camelCase / kebab-case -> snake_case (for batch step arguments)."""
+    t = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name)).replace("-", "_")
+    return re.sub(r"_+", "_", t).strip("_").lower()

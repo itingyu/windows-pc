@@ -270,3 +270,13 @@ def register_browser_tools(mcp, get_context) -> None:
     async def browser_resize(width: int, height: int) -> str:
         async with _locked(need_tab=False) as (ctx, tab):
             return await ctx.resize(width, height)
+
+    @mcp.tool(name="browser_batch",
+              description="Run several browser actions in one call and get one final snapshot: "
+                          "steps=[{action, ...args}] or [{action, args:{...}}]. Actions: navigate, navigate_back, "
+                          "click, type, fill_form, select_option, hover, drag, press_key, evaluate, wait_for. "
+                          "Stops at the first dialog/error (returns the modal state or error).",
+              annotations=_ACT)
+    async def browser_batch(steps: list[dict[str, Any]]) -> str:
+        async with _locked() as (ctx, tab):
+            return await tab.batch(steps)

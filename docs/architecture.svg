@@ -7,7 +7,7 @@
 </defs>
 <rect width="1400" height="800" fill="#F5F8FC"/>
 <text x="40" y="42" font-size="24" font-weight="700" fill="#0F172A">windows-pc-mcp — 单服务双工具组（Python · 端口 8931）</text>
-<text x="40" y="66" font-size="13" fill="#64748B">一个 Python 包 windows_pc_mcp = 桌面 20 工具（desktop_core，内联 Windows-MCP 0.8.5 源码）+ 浏览器 25 个 browser_* 工具（纯 Python 重写，Playwright over CDP）</text>
+<text x="40" y="66" font-size="13" fill="#64748B">一个 Python 包 windows_pc_mcp = 桌面 20 工具（desktop_core，内联 Windows-MCP 0.8.5 源码）+ 浏览器 26 个 browser_* 工具（纯 Python 重写，Playwright over CDP）</text>
 
 <rect x="40" y="100" width="300" height="130" rx="12" fill="#EEF4FF" stroke="#5B8DEF" stroke-width="1.5"/>
 <text x="60" y="128" font-size="15" font-weight="700" fill="#1E3A8A">MCP 客户端（任意 Streamable HTTP 客户端）</text>
@@ -19,7 +19,7 @@
 <text x="376" y="184" font-size="11.5" fill="#64748B">/mcp</text>
 
 <rect x="420" y="100" width="940" height="480" rx="14" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
-<text x="440" y="128" font-size="16" font-weight="700" fill="#1E3A8A">windows-pc-mcp 0.3.3 · 一个 Python 包 · 一个 FastMCP + Runtime · 默认 127.0.0.1:8931</text>
+<text x="440" y="128" font-size="16" font-weight="700" fill="#1E3A8A">windows-pc-mcp 0.4.0 · 一个 Python 包 · 一个 FastMCP + Runtime · 默认 127.0.0.1:8931</text>
 <text x="440" y="148" font-size="11.5" fill="#475569">AuthKeyMiddleware(Bearer) + 可选 IPAllowlistMiddleware(--ip-allowlist) —— 复用 windows-mcp 的 HTTP 中间件</text>
 
 <rect x="440" y="160" width="440" height="190" rx="10" fill="#EFF6FF" stroke="#2563EB"/>
@@ -41,7 +41,7 @@
 <text x="456" y="536" font-size="11.5" fill="#64748B">服务与 Chrome 必须跑在交互桌面会话（计划任务 /it）</text>
 
 <rect x="900" y="160" width="440" height="120" rx="10" fill="#F0FDF4" stroke="#16A34A"/>
-<text x="916" y="184" font-size="13" font-weight="700" fill="#14532D">browser_* · 25 个（本包 src/windows_pc_mcp/browser）</text>
+<text x="916" y="184" font-size="13" font-weight="700" fill="#14532D">browser_* · 26 个（本包 src/windows_pc_mcp/browser）</text>
 <text x="916" y="206" font-size="11.5" fill="#166534">navigate · snapshot · click · type · fill_form · evaluate</text>
 <text x="916" y="224" font-size="11.5" fill="#166534">take_screenshot · tabs · wait_for · drag · file_upload</text>
 <text x="916" y="242" font-size="11.5" fill="#166534">network_requests · handle_dialog · resize · close</text>
@@ -79,5 +79,5 @@
 <text x="966" y="694" font-size="11.5" fill="#475569">无令牌 → 401；IP 不在白名单 → 403</text>
 
 <text x="40" y="742" font-size="12" fill="#64748B">源码：__main__.py · config.py · security.py · server.py（Runtime+lifespan）· browser/{context,tab,tools}.py · desktop_core/（内联 Windows-MCP 0.8.5）</text>
-<text x="40" y="764" font-size="12" fill="#64748B">MCP 客户端 → 一个端口 → 45 个工具（桌面 20 + 浏览器 25）：同一进程、同一鉴权、同一可选 IP 白名单。</text>
+<text x="40" y="764" font-size="12" fill="#64748B">MCP 客户端 → 一个端口 → 46 个工具（桌面 20 + 浏览器 26）：同一进程、同一鉴权、同一可选 IP 白名单。</text>
 </svg>

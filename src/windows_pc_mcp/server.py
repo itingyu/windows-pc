@@ -88,13 +88,53 @@ def create_app(settings: Settings) -> FastMCP:
                 await runtime.browser.shutdown()
 
     mcp = FastMCP(name="windows-pc", instructions=INSTRUCTIONS, lifespan=lifespan)
+    tools_mode = (settings.tools or "all").strip().lower()
+    exclude = {t.strip() for t in settings.exclude_tools if t and t.strip()}
+    scope = _ToolScope(mcp, exclude=exclude, brief=settings.brief_tools)
 
-    from .desktop_core.tools import register_all
+    if tools_mode in ("all", "desktop"):
+        from .desktop_core.tools import register_all
 
-    register_all(
-        mcp,
-        get_desktop=lambda: runtime.desktop,
-        get_analytics=lambda: runtime.analytics,
-    )
-    register_browser_tools(mcp, get_context=lambda: runtime.browser)
+        register_all(
+            scope,
+            get_desktop=lambda: runtime.desktop,
+            get_analytics=lambda: runtime.analytics,
+        )
+    if tools_mode in ("all", "browser"):
+        register_browser_tools(scope, get_context=lambda: runtime.browser)
     return mcp
+
+
+def brief_description(text: str, limit: int = 120) -> str:
+    """First sentence of a tool description (token-lean schema mode)."""
+    t = " ".join(str(text or "").split())
+    for mark in (". ", "! ", "? "):
+        i = t.find(mark)
+        if i != -1 and i + 1 <= limit:
+            t = t[: i + 1]
+            break
+    if len(t) > limit:
+        t = t[: limit - 3].rstrip() + "..."
+    return t
+
+
+class _ToolScope:
+    """Thin proxy around FastMCP: drops excluded tools, optionally briefens descriptions."""
+
+    def __init__(self, mcp, *, exclude: set[str], brief: bool):
+        self._mcp = mcp
+        self._exclude = exclude
+        self._brief = brief
+
+    def tool(self, *args, **kwargs):
+        name = kwargs.get("name")
+        if not name and args and callable(args[0]):
+            name = getattr(args[0], "__name__", "")
+        if name in self._exclude:
+            return lambda fn: fn
+        if self._brief and kwargs.get("description"):
+            kwargs["description"] = brief_description(kwargs["description"])
+        return self._mcp.tool(*args, **kwargs)
+
+    def __getattr__(self, item):
+        return getattr(self._mcp, item)
