@@ -28,7 +28,7 @@ src/windows_pc_mcp/
     context.py            BrowserContext：CDP 连接 / 自动拉起 Chrome / Tab 同步 / tabs / resize / close
     tab.py                Tab：叙事式操作、aria 快照(mode="ai")、ref 解析（get_by_ref）、网络/控制台记录、对话框/文件选择器模态
     tools.py              26 个 browser_* MCP 工具（参数与 Playwright MCP 对齐）
-scripts/install.ps1      uv tool 安装 + 计划任务 + 可选防火墙规则
+scripts/install.ps1      pip 安装（默认；`-UseUv` 可选 uv tool）+ 计划任务 + 可选防火墙规则
 scripts/start.ps1        确保 Chrome(CDP) → 启动 windows-pc-mcp（计划任务 / 手动共用）
 docs/                    架构图 svg/png
 pyproject.toml           依赖 = 桌面原依赖 + playwright>=1.66（不依赖 windows-mcp / Node）
@@ -36,7 +36,7 @@ pyproject.toml           依赖 = 桌面原依赖 + playwright>=1.66（不依赖
 
 ## 安装（Windows，管理员 PowerShell）
 
-前置：Python 3.12+、[uv](https://docs.astral.sh/uv/)（脚本缺了会用 pip 装）、**系统已装的 Chrome**（直接用它，不另装、也不下载 Playwright 自带浏览器；找不到时 `--chrome-path` 指定）。
+前置：Python 3.12+（任意来源：python.org / Microsoft Store / Anaconda 等都行；脚本按 `python` → `python3` → `py -3` 查找，也不要求 uv）、**系统已装的 Chrome**（直接用它，不另装、也不下载 Playwright 自带浏览器；找不到时 `--chrome-path` 指定）。
 
 ```powershell
 # 默认：只监听 127.0.0.1（仅本机可连），不加防火墙规则
@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -BindHost 0.0.0.0 -
 ```
 
 脚本做三件事：
-1. `uv tool install --force <本目录>` → 得到 `windows-pc-mcp.exe`（在 `%USERPROFILE%\.local\bin`）
+1. `python -m pip install --upgrade <本目录>` → 得到 `windows-pc-mcp.exe`（Python 的 Scripts 目录；`start.ps1` 自动查找，找不到会回退 `python -m windows_pc_mcp`）——**不需要 uv**；想用 uv 加 `-UseUv`（`uv tool install --force`，exe 在 `%USERPROFILE%\.local\bin`）
 2. 建计划任务 `WindowsPCMCP`（登录时自启、`/it` 交互桌面会话；可用 `-TaskName` 改名）
 3. 若给了 `-AllowCidr`：加防火墙规则只放行该网段到 TCP 8931；不给就不动防火墙
 

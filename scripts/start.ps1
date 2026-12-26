@@ -13,12 +13,33 @@ param(
   [string]$ChromeProfile = (Join-Path $env:LOCALAPPDATA 'windows-pc-mcp\chrome-profile'),
   [string]$DataDir = (Join-Path $env:USERPROFILE 'windows-pc'),
   [string]$ChromePath = '',
+  [string]$ExePath = '',
   [string]$KeyFile = '',
   [string]$ToolSet = 'all',        # all | browser | desktop
   [string]$ExcludeTools = '',      # comma separated tool names to leave out
   [switch]$BriefTools              # shorten tool descriptions (fewer tokens)
 )
 $ErrorActionPreference = 'Continue'
+function Test-PythonExe([string]$exe) {
+  if (-not $exe -or -not (Test-Path $exe)) { return $false }
+  try { & $exe -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 2)" 2>$null; return ($LASTEXITCODE -eq 0) } catch { return $false }
+}
+function Find-Python {
+  # Any Python 3.12+ works (python.org, Store, Anaconda, ...); also tries the Windows py launcher.
+  foreach ($n in @('python','python3')) {
+    $c = Get-Command $n -ErrorAction SilentlyContinue
+    if ($c -and (Test-PythonExe $c.Source)) { return $c.Source }
+  }
+  $pl = Get-Command py -ErrorAction SilentlyContinue
+  if ($pl) {
+    try {
+      $out = & $pl.Source -3 -c "import sys; print(sys.executable)" 2>$null
+      $exe = (("$out" -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 1)
+      if ($exe -and (Test-PythonExe $exe.Trim())) { return $exe.Trim() }
+    } catch {}
+  }
+  return $null
+}
 New-Item -ItemType Directory -Force $DataDir, $ChromeProfile | Out-Null
 $log = Join-Path $DataDir 'server.log'
 function Log($m) { "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $m" | Out-File -Append -Encoding utf8 $log }
@@ -43,10 +64,34 @@ Log "cdp up=$cdpUp; starting windows-pc-mcp on ${BindHost}:$Port"
 
 # --- 2. unified MCP server ---------------------------------------------------
 $exe = $null
-foreach ($c in @((Join-Path $env:USERPROFILE '.local\bin\windows-pc-mcp.exe'), (Get-Command windows-pc-mcp -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }))) {
-  if ($c -and (Test-Path $c)) { $exe = $c; break }
+if ($ExePath -and (Test-Path $ExePath)) { $exe = $ExePath }
+if (-not $exe) {
+  foreach ($c in @((Join-Path $env:USERPROFILE '.local\bin\windows-pc-mcp.exe'), (Get-Command windows-pc-mcp -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }))) {
+    if ($c -and (Test-Path $c)) { $exe = $c; break }
+  }
 }
-if (-not $exe) { Log 'windows-pc-mcp.exe not found - run scripts\install.ps1'; throw 'windows-pc-mcp not installed; run scripts\install.ps1' }
+$pyExe = $null
+if (-not $exe) {
+  # pip-installed console script sitting next to the Python interpreter, else `python -m windows_pc_mcp`
+  $pyExe = Find-Python
+  if ($pyExe) {
+    try {
+      $sd = & $pyExe -c "import sysconfig; print(sysconfig.get_path('scripts'))" 2>$null | Select-Object -First 1
+      $cand = Join-Path ("$sd".Trim()) 'windows-pc-mcp.exe'
+      if (Test-Path $cand) { $exe = $cand }
+    } catch {}
+    if (-not $exe) {
+      & $pyExe -c "import windows_pc_mcp" 2>$null
+      if ($LASTEXITCODE -ne 0) {
+        Log 'windows-pc-mcp not found - run scripts\install.ps1'
+        throw 'windows-pc-mcp not installed; run scripts\install.ps1'
+      }
+    }
+  } else {
+    Log 'windows-pc-mcp not found - run scripts\install.ps1'
+    throw 'windows-pc-mcp not installed; run scripts\install.ps1'
+  }
+}
 
 if (-not $KeyFile) { $KeyFile = Join-Path $DataDir 'key.txt' }
 if (-not (Test-Path $KeyFile)) {
@@ -65,4 +110,10 @@ if ($ChromePath) { $srvArgs += @('--chrome-path', $ChromePath) }
 if ($ToolSet) { $srvArgs += @('--tools', $ToolSet) }
 if ($ExcludeTools) { $srvArgs += @('--exclude-tools', $ExcludeTools) }
 if ($BriefTools) { $srvArgs += '--brief-tools' }
-& $exe @srvArgs *>> $log
+if ($exe) {
+  Log "using $exe"
+  & $exe @srvArgs *>> $log
+} else {
+  Log "using $pyExe -m windows_pc_mcp"
+  & $pyExe -m windows_pc_mcp @srvArgs *>> $log
+}
