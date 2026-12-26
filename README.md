@@ -32,7 +32,7 @@ pyproject.toml          依赖：windows-mcp==0.8.5、playwright、click
 
 ## 安装（Windows，管理员 PowerShell）
 
-前置：Python 3.12+、[uv](https://docs.astral.sh/uv/)（脚本缺了会用 pip 装）、Chrome、Tailscale。
+前置：Python 3.12+、[uv](https://docs.astral.sh/uv/)（脚本缺了会用 pip 装）、**系统已装的 Chrome**（直接用它，不另装、也不下载 Playwright 自带浏览器；找不到时 `--chrome-path` 指定）、Tailscale。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
