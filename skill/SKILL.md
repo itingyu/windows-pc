@@ -6,7 +6,7 @@ version: 3.0.0
 
 # windows-pc（统一 MCP，端口 8931）
 
-一个 Python 包 `windows_pc_mcp`（0.3.0）＝ 一个 FastMCP 进程 ＝ 45 个工具：**桌面 20 个**（`desktop_core/`，内联 Windows-MCP 0.8.5 源码）+ **浏览器 25 个 `browser_*`**（`browser/`，Playwright MCP 后端的纯 Python 重写，Playwright async + CDP）。**一个 URL、一个 Bearer**；源码在本机 `H:\Users\itingyu\repos\windows-pc`（改动后 `uv tool install --force` 重装 + `schtasks /run /tn MinisWindowsPC`）。
+一个 Python 包 `windows_pc_mcp`（0.3.1）＝ 一个 FastMCP 进程 ＝ 45 个工具：**桌面 20 个**（`desktop_core/`，内联 Windows-MCP 0.8.5 源码）+ **浏览器 25 个 `browser_*`**（`browser/`，Playwright MCP 后端的纯 Python 重写，Playwright async + CDP）。**一个 URL、一个 Bearer**；源码在本机 `H:\Users\itingyu\repos\windows-pc`（改动后 `uv tool install --force` 重装 + `schtasks /run /tn MinisWindowsPC`）。
 
 - MCP：`http://100.64.0.4:8931/mcp`，Header `Authorization: Bearer <key>`
 - 管理：计划任务 `MinisWindowsPC`（`/it` 登录自启，桌面会话）；重启 `schtasks /run /tn MinisWindowsPC`
