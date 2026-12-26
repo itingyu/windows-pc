@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import subprocess
@@ -92,7 +93,10 @@ class BrowserManager:
         self._browser: Browser | None = None
         self._active: Page | None = None
         self._console: dict[int, list[str]] = {}
-        self._last_dialog: str | None = None
+        self._pending_dialog = None          # playwright Dialog held until browser_handle_dialog
+        self._net: dict[int, list[dict]] = {}
+        self._net_by_req: dict[int, dict] = {}
+        self._chooser: dict[int, object] = {}
 
     # ----- connection -----------------------------------------------------
     async def ensure(self) -> Browser:
@@ -156,16 +160,63 @@ class BrowserManager:
                 pass
 
         def on_dialog(dialog):
-            try:
-                self._last_dialog = f"{dialog.type}: {dialog.message}"[:500]
-                asyncio.ensure_future(dialog.dismiss())
-            except Exception:
-                pass
+            # Hold the dialog: page() raises until browser_handle_dialog resolves it.
+            self._pending_dialog = dialog
 
         page.on("console", on_console)
         page.on("dialog", on_dialog)
+        self._net.setdefault(key, [])
+        page.on("request", lambda r, k=key: self._on_net_request(k, r))
+        page.on("response", lambda r, k=key: self._on_net_response(k, r))
+        page.on("requestfailed", lambda r, k=key: self._on_net_failed(k, r))
+        page.on("filechooser", lambda fc, k=key: self._chooser.__setitem__(k, fc))
+
+    # ----- network / filechooser bookkeeping --------------------------------
+    def _net_entry(self, key: int, request) -> dict:
+        ent = self._net_by_req.get(id(request))
+        if ent is None:
+            ent = {"index": len(self._net.setdefault(key, [])), "method": request.method,
+                   "url": request.url, "resource_type": request.resource_type,
+                   "status": None, "ok": None, "failure": None}
+            try:
+                ent["request_headers"] = request.headers
+                ent["post_data"] = (request.post_data or "")[:2000]
+            except Exception:
+                pass
+            self._net[key].append(ent)
+            self._net_by_req[id(request)] = ent
+            if len(self._net[key]) > 200:
+                self._net[key] = self._net[key][-200:]
+        return ent
+
+    def _on_net_request(self, key: int, request) -> None:
+        try:
+            self._net_entry(key, request)
+        except Exception:
+            pass
+
+    def _on_net_response(self, key: int, response) -> None:
+        try:
+            ent = self._net_entry(key, response.request)
+            ent["status"] = response.status
+            ent["ok"] = response.ok
+            ent["response_headers"] = response.headers
+        except Exception:
+            pass
+
+    def _on_net_failed(self, key: int, request) -> None:
+        try:
+            self._net_entry(key, request)["failure"] = request.failure
+        except Exception:
+            pass
 
     async def page(self) -> Page:
+        if self._pending_dialog is not None:
+            d = self._pending_dialog
+            raise RuntimeError(
+                f"a JS dialog is open ({d.type}: {d.message[:200]}) — "
+                "call browser_handle_dialog with accept true/false first"
+            )
         ctx = await self.context()
         for p in ctx.pages:
             self._track(p)
@@ -217,9 +268,6 @@ class BrowserManager:
             lines.append("(no interactive elements found — try include_text=true or browser_evaluate)")
         if include_text:
             lines += ["### Text", info.get("text") or "(empty)"]
-        if self._last_dialog:
-            lines.append(f"### Last dialog (auto-dismissed): {self._last_dialog}")
-            self._last_dialog = None
         return "\n".join(lines)
 
     async def _locator(self, page: Page, ref=None, selector=None):
@@ -348,3 +396,172 @@ class BrowserManager:
         page = await self.page()
         lines = self._console.get(id(page), [])
         return "\n".join(lines[-limit:]) or "(no console messages)"
+    # ----- extra tools (Playwright MCP parity) ------------------------------
+    async def close_page(self) -> str:
+        ctx = await self.context()
+        page = await self.page()
+        await page.close()
+        self._active = None
+        return f"Closed the tab; {len(ctx.pages)} tabs left."
+
+    async def resize(self, width: int, height: int) -> str:
+        page = await self.page()
+        w, h = max(100, int(width)), max(100, int(height))
+        try:
+            ctx = await self.context()
+            cdp = await ctx.new_cdp_session(page)
+            win = await cdp.send("Browser.getWindowForTarget")
+            await cdp.send("Browser.setWindowBounds",
+                           {"windowId": win["windowId"], "bounds": {"width": w, "height": h}})
+            try:
+                await cdp.detach()
+            except Exception:
+                pass
+            return f"Resized the browser window to {w}x{h}"
+        except Exception as exc:
+            try:
+                await page.set_viewport_size({"width": w, "height": h})
+                return f"Set viewport to {w}x{h} (window resize unavailable: {str(exc)[:120]})"
+            except Exception as exc2:
+                raise RuntimeError(f"resize failed: {exc}; {exc2}")
+
+    async def handle_dialog(self, accept: bool = True, prompt_text: str = "") -> str:
+        dialog = self._pending_dialog
+        if dialog is None:
+            return "No dialog is open."
+        self._pending_dialog = None
+        msg = f"{dialog.type}: {dialog.message}"[:300]
+        if accept:
+            if prompt_text:
+                await dialog.accept(prompt_text)
+            else:
+                await dialog.accept()
+        else:
+            await dialog.dismiss()
+        return f"{'Accepted' if accept else 'Dismissed'} dialog: {msg}"
+
+    async def emulate_media(self, media: str = "", color_scheme: str = "", reduced_motion: str = "",
+                            forced_colors: str = "", contrast: str = "") -> str:
+        page = await self.page()
+        kw: dict = {}
+        if media:
+            kw["media"] = media
+        if color_scheme:
+            kw["color_scheme"] = color_scheme
+        if reduced_motion:
+            kw["reduced_motion"] = reduced_motion
+        if forced_colors:
+            kw["forced_colors"] = forced_colors
+        if contrast:
+            kw["contrast"] = contrast
+        if not kw:
+            kw = {"media": "screen", "color_scheme": "no-preference"}
+        try:
+            await page.emulate_media(**kw)
+        except TypeError:
+            kw.pop("contrast", None)
+            kw.pop("forced_colors", None)
+            await page.emulate_media(**kw)
+        return f"Emulated media: {kw}"
+
+    async def file_upload(self, ref: str = "", paths: list[str] | None = None) -> str:
+        paths = [p for p in (paths or []) if p]
+        if not paths:
+            raise ValueError("paths must list at least one local file")
+        page = await self.page()
+        if ref:
+            loc = await self._locator(page, ref)
+            await loc.set_input_files(paths, timeout=10000)
+            return f"Uploaded {len(paths)} file(s) to {ref}"
+        chooser = self._chooser.pop(id(page), None)
+        if chooser is not None:
+            await chooser.set_files(paths)
+            return f"Uploaded {len(paths)} file(s) to the pending file chooser"
+        raise ValueError("no pending file chooser and no ref given — click the file input first, or pass ref")
+
+    async def drag(self, from_ref: str, to_ref: str) -> str:
+        page = await self.page()
+        src = await self._locator(page, from_ref)
+        dst = await self._locator(page, to_ref)
+        await src.drag_to(dst, timeout=15000)
+        return f"Dragged {from_ref} to {to_ref}"
+
+    async def drop(self, ref: str, paths: list[str]) -> str:
+        page = await self.page()
+        loc = await self._locator(page, ref)
+        files = []
+        for p in paths:
+            with open(p, "rb") as fh:
+                files.append({"name": os.path.basename(p), "data": base64.b64encode(fh.read()).decode("ascii")})
+        js = """(el, files) => {
+          const dt = new DataTransfer();
+          for (const f of files) {
+            const bin = atob(f.data); const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            dt.items.add(new File([arr], f.name, {type: 'application/octet-stream'}));
+          }
+          for (const type of ['dragenter', 'dragover', 'drop']) {
+            el.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: dt}));
+          }
+          return dt.files.length;
+        }"""
+        n = await loc.evaluate(js, files)
+        return f"Dropped {n} file(s) onto {ref} (synthetic DataTransfer)"
+
+    async def find(self, text: str) -> str:
+        page = await self.page()
+        js = """(q) => {
+          const t = document.body ? document.body.innerText : '';
+          const out = []; let i = 0;
+          while (out.length < 20) {
+            const k = t.indexOf(q, i);
+            if (k < 0) break;
+            out.push(t.slice(Math.max(0, k - 40), k + q.length + 40).replace(/\\s+/g, ' ').trim());
+            i = k + q.length;
+          }
+          const total = q ? t.split(q).length - 1 : 0;
+          return {total, out};
+        }"""
+        info = await page.evaluate(js, text)
+        if not info.get("total"):
+            return f"No matches for {text!r} in page text."
+        lines = [f"{info['total']} match(es) for {text!r}:"]
+        lines += [f"- …{s}…" for s in info.get("out", [])]
+        return "\n".join(lines)
+
+    async def network_requests(self, limit: int = 50) -> str:
+        page = await self.page()
+        entries = self._net.get(id(page), [])
+        if not entries:
+            return "(no network requests recorded)"
+        lines = []
+        for e in entries[-limit:]:
+            status = e.get("status")
+            st = str(status) if status else ("ERR" if e.get("failure") else "…")
+            lines.append(f"#{e['index']} {e['method']} {e['url'][:200]} → {st}")
+        return "\n".join(lines)
+
+    async def network_request(self, index: int) -> str:
+        page = await self.page()
+        for e in self._net.get(id(page), []):
+            if e["index"] == index:
+                return json.dumps(e, ensure_ascii=False, default=str)[:8000]
+        raise ValueError(f"no recorded request with index {index} (call browser_network_requests)")
+
+    async def run_code_unsafe(self, code: str) -> str:
+        page = await self.page()
+        ctx = await self.context()
+        ns: dict = {"page": page, "context": ctx, "asyncio": asyncio, "json": json}
+        try:
+            src = ("async def __winpc_main(page, context):\n"
+                   + "\n".join("    " + line for line in code.splitlines()) + "\n")
+            exec(compile(src, "<browser_run_code_unsafe>", "exec"), ns)
+        except SyntaxError as exc:
+            raise ValueError(f"syntax error: {exc}")
+        result = await ns["__winpc_main"](page, ctx)
+        if result is None:
+            return "(ran; no return value)"
+        try:
+            return json.dumps(result, ensure_ascii=False, default=str)[:8000]
+        except Exception:
+            return str(result)[:8000]

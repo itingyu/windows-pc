@@ -93,3 +93,70 @@ def register_browser_tools(mcp, mgr: BrowserManager) -> None:
               annotations=_READ)
     async def browser_console_messages(limit: int = 20) -> str:
         return await mgr.console_messages(limit)
+
+    @mcp.tool(name="browser_close",
+              description="Close the current tab.",
+              annotations=_ACT)
+    async def browser_close() -> str:
+        return await mgr.close_page()
+
+    @mcp.tool(name="browser_resize",
+              description="Resize the browser window (device-independent pixels), e.g. width=1280 height=800.",
+              annotations=_ACT)
+    async def browser_resize(width: int, height: int) -> str:
+        return await mgr.resize(width, height)
+
+    @mcp.tool(name="browser_handle_dialog",
+              description="Accept or dismiss the JavaScript dialog (alert/confirm/prompt) currently blocking the page; other browser tools fail while a dialog is open. prompt_text fills prompt dialogs.",
+              annotations=_ACT)
+    async def browser_handle_dialog(accept: bool = True, prompt_text: str = "") -> str:
+        return await mgr.handle_dialog(accept, prompt_text)
+
+    @mcp.tool(name="browser_emulate_media",
+              description='Emulate media: media="screen"|"print"; color_scheme="dark"|"light"|"no-preference"; also reduced_motion, forced_colors, contrast.',
+              annotations=_ACT)
+    async def browser_emulate_media(media: str = "", color_scheme: str = "", reduced_motion: str = "",
+                                    forced_colors: str = "", contrast: str = "") -> str:
+        return await mgr.emulate_media(media, color_scheme, reduced_motion, forced_colors, contrast)
+
+    @mcp.tool(name="browser_file_upload",
+              description="Upload local file path(s): pass ref of a <input type=file>, or if a click opened a file chooser leave ref empty and give paths.",
+              annotations=_ACT)
+    async def browser_file_upload(paths: list[str], ref: str = "") -> str:
+        return await mgr.file_upload(ref, paths)
+
+    @mcp.tool(name="browser_drag",
+              description="Drag the element at from_ref onto the element at to_ref (HTML5 / pointer drag).",
+              annotations=_ACT)
+    async def browser_drag(from_ref: str, to_ref: str) -> str:
+        return await mgr.drag(from_ref, to_ref)
+
+    @mcp.tool(name="browser_drop",
+              description="Drop local files onto the element at ref by dispatching dragenter/dragover/drop with a synthetic DataTransfer.",
+              annotations=_ACT)
+    async def browser_drop(ref: str, paths: list[str]) -> str:
+        return await mgr.drop(ref, paths)
+
+    @mcp.tool(name="browser_find",
+              description="Search the visible page text for a string; returns the match count and snippets (no refs).",
+              annotations=_READ)
+    async def browser_find(text: str) -> str:
+        return await mgr.find(text)
+
+    @mcp.tool(name="browser_network_requests",
+              description="List network requests recorded for the current tab: #index METHOD url → status.",
+              annotations=_READ)
+    async def browser_network_requests(limit: int = 50) -> str:
+        return await mgr.network_requests(limit)
+
+    @mcp.tool(name="browser_network_request",
+              description="Details (method, url, status, headers, post data, failure) of a recorded request by index from browser_network_requests.",
+              annotations=_READ)
+    async def browser_network_request(index: int) -> str:
+        return await mgr.network_request(index)
+
+    @mcp.tool(name="browser_run_code_unsafe",
+              description="Run trusted Python Playwright code inside the server: the code becomes the body of `async def f(page, context)` (await page.* allowed; `return` a value). Dangerous — trusted callers only.",
+              annotations=_ACT)
+    async def browser_run_code_unsafe(code: str) -> str:
+        return await mgr.run_code_unsafe(code)
