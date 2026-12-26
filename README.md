@@ -3,8 +3,8 @@
 **一个 MCP 服务、一个端口、一个包**：Windows 桌面操作 + Chrome 浏览器操作，全部 Python。
 
 - **桌面 / 原生应用（20 个工具）** —— `src/windows_pc_mcp/desktop_core/`：内联的 [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) 0.8.5 源码（MIT，保留 LICENSE），包名改写为 `windows_pc_mcp.desktop_core`；`App / DisplayInventory / FileSystem / PowerShell / Snapshot / Screenshot / Click / Type / Scroll / Move / Shortcut / Wait / WaitFor / Scrape / MultiSelect / MultiEdit / Clipboard / Process / Notification / Registry`
-- **Chrome 浏览器（25 个 `browser_*` 工具）** —— `src/windows_pc_mcp/browser/`：**按 Playwright MCP 后端（TypeScript）逐项重写的纯 Python 实现**，不再依赖 Node/`@playwright/mcp`。用 Playwright（async）+ CDP 驱动本机 Chrome。
-- **一套架构**：`Runtime`（同一个 lifespan 初始化 Desktop / WatchDog / Analytics / Browser）+ 同一个 `FastMCP` 实例 + 同一套鉴权中间件（Bearer 令牌 + IP 白名单，取自 `desktop_core/infrastructure/security.py`）。
+- **Chrome 浏览器（25 个 `browser_*` 工具）** —— `src/windows_pc_mcp/browser/`：**按 Playwright MCP 后端（TypeScript）逐项重写的纯 Python 实现**，不依赖 Node/`@playwright/mcp`。用 Playwright（async）+ CDP 驱动本机 Chrome。
+- **一套架构**：`Runtime`（同一个 lifespan 初始化 Desktop / WatchDog / Analytics / Browser）+ 同一个 `FastMCP` 实例 + 同一套鉴权中间件（Bearer 令牌，可选 IP 白名单，取自 `desktop_core/infrastructure/security.py`）。
 
 ```
 MCP client ── HTTP /mcp (Bearer) ──► windows-pc-mcp (FastMCP, :8931)
@@ -13,14 +13,13 @@ MCP client ── HTTP /mcp (Bearer) ──► windows-pc-mcp (FastMCP, :8931)
 ```
 
 > 架构图：`docs/architecture.svg`（渲染版 `docs/architecture.png`）
-> 历史：两套独立服务（8931 Node + 8933 Python）→ 单服务胶囊（pip 依赖 windows-mcp）→ 0.2 并入桌面源码 → **0.3 把浏览器后端也从 Node 重写成 Python，并把桌面源码收进同一个包**（`windows_pc_mcp.desktop_core`）。
 
 ## 目录
 
 ```
 src/windows_pc_mcp/
-  __main__.py            click CLI：serve [--host --port --auth-key --ip-allowlist --cdp-url --chrome-path ...]
-  config.py              Settings
+  __main__.py            click CLI：serve [--host --port --auth-key([-file]) --ip-allowlist --cdp-url --chrome-path ...]
+  config.py              Settings（默认只绑 127.0.0.1；IP 白名单默认为空）
   security.py            复用桌面中间件搭 HTTP 中间件（Bearer + IP 白名单 + OPTIONS/预检）
   server.py              Runtime + lifespan（Desktop / WatchDog / Analytics / Browser）+ 注册两组工具
   desktop_core/          桌面 20 工具源码（内联自 Windows-MCP 0.8.5，MIT；见 LICENSE）
@@ -29,48 +28,59 @@ src/windows_pc_mcp/
     context.py            BrowserContext：CDP 连接 / 自动拉起 Chrome / Tab 同步 / tabs / resize / close
     tab.py                Tab：叙事式操作、aria 快照(mode="ai")、ref 解析（get_by_ref）、网络/控制台记录、对话框/文件选择器模态
     tools.py              25 个 browser_* MCP 工具（参数与 Playwright MCP 对齐）
-scripts/install.ps1      uv tool 安装 + 计划任务 + 防火墙
+scripts/install.ps1      uv tool 安装 + 计划任务 + 可选防火墙规则
 scripts/start.ps1        确保 Chrome(CDP) → 启动 windows-pc-mcp（计划任务 / 手动共用）
-skill/SKILL.md           给 Agent 的技能说明（工具选择、参数、坑）
-docs/                    架构图 svg/png、上游调研笔记
-pyproject.toml           依赖 = 桌面原依赖 + playwright>=1.66（不再依赖 windows-mcp / Node）
+docs/                    架构图 svg/png
+pyproject.toml           依赖 = 桌面原依赖 + playwright>=1.66（不依赖 windows-mcp / Node）
 ```
 
 ## 安装（Windows，管理员 PowerShell）
 
-前置：Python 3.12+、[uv](https://docs.astral.sh/uv/)（脚本缺了会用 pip 装）、**系统已装的 Chrome**（直接用它，不另装、也不下载 Playwright 自带浏览器；找不到时 `--chrome-path` 指定）、Tailscale。
+前置：Python 3.12+、[uv](https://docs.astral.sh/uv/)（脚本缺了会用 pip 装）、**系统已装的 Chrome**（直接用它，不另装、也不下载 Playwright 自带浏览器；找不到时 `--chrome-path` 指定）。
 
 ```powershell
+# 默认：只监听 127.0.0.1（仅本机可连），不加防火墙规则
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+
+# 需要让局域网内其它设备连：显式绑定一个网卡地址，并限定来源网段
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -BindHost 0.0.0.0 -AllowCidr 192.168.1.0/24
 ```
 
 脚本做三件事：
 1. `uv tool install --force <本目录>` → 得到 `windows-pc-mcp.exe`（在 `%USERPROFILE%\.local\bin`）
-2. 建计划任务 `MinisWindowsPC`（登录时自启、`/it` 交互桌面会话）
-3. 防火墙只放行 `100.64.0.0/10` 到 TCP 8931
+2. 建计划任务 `WindowsPCMCP`（登录时自启、`/it` 交互桌面会话；可用 `-TaskName` 改名）
+3. 若给了 `-AllowCidr`：加防火墙规则只放行该网段到 TCP 8931；不给就不动防火墙
 
 手动启动 / 重启：
 ```powershell
-schtasks /run /tn MinisWindowsPC
+schtasks /run /tn WindowsPCMCP
 # 或直接： powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
 
-`start.ps1` 的默认值：`-BindHost 100.64.0.4 -Port 8931 -CdpPort 9222`，Chrome profile 在 `%LOCALAPPDATA%\windows-pc-mcp\chrome-profile`，数据目录 `%USERPROFILE%\windows-pc`（`key.txt` 首次自动生成、`server.log`）。
+`start.ps1` 默认值：`-BindHost 127.0.0.1 -Port 8931 -CdpPort 9222 -AllowCidr ''`；Chrome profile 在 `%LOCALAPPDATA%\windows-pc-mcp\chrome-profile`，数据目录 `%USERPROFILE%\windows-pc`（`key.txt` 首次自动生成、`server.log`）。
+要对其它机器提供访问，启动时传 `-BindHost 0.0.0.0 -AllowCidr 192.168.1.0/24`（或你的网段）；`AllowCidr` 会作为 `--ip-allowlist` 传给服务并用于防火墙规则。
 
 ## 接入 MCP 客户端
 
-- URL：`http://<host>:8931/mcp`
+- URL：`http://<host>:8931/mcp`（本机就是 `http://127.0.0.1:8931/mcp`）
 - Header：`Authorization: Bearer <key>`；key 在 `%USERPROFILE%\windows-pc\key.txt`
 - 无令牌 → 401；不在 `--ip-allowlist` 里 → 403
 
-Minis 例子：
-```sh
-minis-config add mcp '{"id":"windows-pc","url":"http://100.64.0.4:8931/mcp","headers":{"Authorization":"Bearer <key.txt 里的值>"}}'
+通用 Streamable HTTP MCP 客户端配置（占位符按实际填）：
+```json
+{
+  "mcpServers": {
+    "windows-pc": {
+      "url": "http://127.0.0.1:8931/mcp",
+      "headers": { "Authorization": "Bearer <key.txt 里的值>" }
+    }
+  }
+}
 ```
 
 自检：
 ```powershell
-curl.exe -sS -o NUL -w "%{http_code}\n" http://100.64.0.4:8931/mcp   # 401（无令牌）是对的
+curl.exe -sS -o NUL -w "%{http_code}\n" http://127.0.0.1:8931/mcp   # 401（无令牌）是对的
 ```
 
 ## 工具清单（共 45 个）
@@ -117,7 +127,8 @@ curl.exe -sS -o NUL -w "%{http_code}\n" http://100.64.0.4:8931/mcp   # 401（无
 
 ## 安全
 
-- 只绑 tailnet 地址 + 防火墙只放行 `100.64.0.0/10`；Bearer 必开（`--auth-key-file` 传文件，避免令牌出现在命令行），不要绑 `0.0.0.0` 到公网。
+- 默认只绑 `127.0.0.1`；对其它设备开放时显式指定监听地址（`--host` / `-BindHost`），并用 `--ip-allowlist` / `-AllowCidr` 限制来源网段。不要把端口直接暴露到公网；跨网络访问请套 VPN / 反向代理（HTTPS）。
+- Bearer 必开（`--auth-key-file` 传文件，避免令牌出现在命令行）；`--auth-key` 也可但会出现在进程命令行。
 - 遥测默认关闭（`desktop_core` 上游默认开 PostHog）；需要时设 `ANONYMIZED_TELEMETRY=true` 才启用。
 - `browser_evaluate` / `browser_run_code_unsafe` / `PowerShell` 是真执行代码；`run_code_unsafe` 跑在服务进程里，等价于本机 Python。
 - Chrome 的 CDP 9222 仅绑 `127.0.0.1`；Chrome 136+ 要求配独立 `--user-data-dir`（`start.ps1` 已用独立 profile）。

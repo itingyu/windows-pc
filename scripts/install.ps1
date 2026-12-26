@@ -1,15 +1,19 @@
 <#
   windows-pc-mcp · install.ps1
   - installs this repo as a uv tool (console script: windows-pc-mcp)
-  - registers scheduled task "MinisWindowsPC" (logon, interactive desktop session)
-  - adds a firewall rule: TCP <Port> inbound only from <AllowCidr>
+  - registers scheduled task "WindowsPCMCP" (logon, interactive desktop session)
+  - optionally adds a firewall rule: TCP <Port> inbound only from <AllowCidr>
   Run in an elevated PowerShell:
     powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+  Examples:
+    .\install.ps1                              # local only (127.0.0.1), no firewall rule
+    .\install.ps1 -BindHost 0.0.0.0 -AllowCidr 192.168.1.0/24   # LAN clients only
 #>
 param(
-  [string]$BindHost = '100.64.0.4',
+  [string]$BindHost = '127.0.0.1',
   [int]$Port = 8931,
-  [string]$AllowCidr = '100.64.0.0/10',
+  [string]$AllowCidr = '',
+  [string]$TaskName = 'WindowsPCMCP',
   [string]$RepoPath = '',
   [switch]$SkipInstall,
   [switch]$SkipTasks
@@ -46,16 +50,22 @@ if (-not $SkipInstall) {
 }
 
 if (-not $SkipTasks) {
-  "== scheduled task MinisWindowsPC (at logon, interactive session)"
-  $tr = 'powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $startScript + '"'
-  & schtasks /create /tn MinisWindowsPC /tr $tr /sc onlogon /it /f
+  "== scheduled task $TaskName (at logon, interactive session)"
+  $taskArgs = '-BindHost ' + $BindHost + ' -Port ' + $Port
+  if ($AllowCidr) { $taskArgs += ' -AllowCidr ' + $AllowCidr }
+  $tr = 'powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $startScript + '" ' + $taskArgs
+  & schtasks /create /tn $TaskName /tr $tr /sc onlogon /it /f
 
-  "== firewall: TCP $Port inbound from $AllowCidr only"
-  & netsh advfirewall firewall delete rule name="MinisWindowsPC" | Out-Null
-  & netsh advfirewall firewall add rule name="MinisWindowsPC" dir=in action=allow protocol=TCP localport=$Port remoteip=$AllowCidr | Out-Null
+  if ($AllowCidr) {
+    "== firewall: TCP $Port inbound from $AllowCidr only"
+    & netsh advfirewall firewall delete rule name=$TaskName | Out-Null
+    & netsh advfirewall firewall add rule name=$TaskName dir=in action=allow protocol=TCP localport=$Port remoteip=$AllowCidr | Out-Null
+  } else {
+    "== no firewall rule (AllowCidr empty; keep traffic local or restrict it yourself)"
+  }
 
   "== start"
-  & schtasks /run /tn MinisWindowsPC
+  & schtasks /run /tn $TaskName
 }
 
 ""

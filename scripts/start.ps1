@@ -6,7 +6,8 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start.ps1
 #>
 param(
-  [string]$BindHost = '100.64.0.4',
+  [string]$BindHost = '127.0.0.1',
+  [string]$AllowCidr = '',
   [int]$Port = 8931,
   [int]$CdpPort = 9222,
   [string]$ChromeProfile = (Join-Path $env:LOCALAPPDATA 'windows-pc-mcp\chrome-profile'),
@@ -55,7 +56,7 @@ if (-not (Test-Path $KeyFile)) {
 $key = (Get-Content $KeyFile -Raw).Trim()
 
 $srvArgs = @('serve', '--host', $BindHost, '--port', "$Port", '--auth-key-file', $KeyFile,
-             '--ip-allowlist', '100.64.0.0/10', '--cdp-url', "http://127.0.0.1:$CdpPort",
-             '--chrome-profile', $ChromeProfile)
+             '--cdp-url', "http://127.0.0.1:$CdpPort", '--chrome-profile', $ChromeProfile)
+if ($AllowCidr) { $srvArgs += @('--ip-allowlist', $AllowCidr) }
 if ($ChromePath) { $srvArgs += @('--chrome-path', $ChromePath) }
 & $exe @srvArgs *>> $log

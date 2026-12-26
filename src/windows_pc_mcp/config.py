@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-DEFAULT_HOST = "100.64.0.4"
+DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8931
 DEFAULT_CDP_URL = "http://127.0.0.1:9222"
-DEFAULT_IP_ALLOWLIST = ("100.64.0.0/10",)
+DEFAULT_IP_ALLOWLIST: tuple[str, ...] = ()
 
 
 @dataclass

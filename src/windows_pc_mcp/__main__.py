@@ -14,14 +14,14 @@ def cli() -> None:
 
 
 @cli.command()
-@click.option("--host", default="100.64.0.4", show_default=True, help="Bind address (HTTP transports).")
+@click.option("--host", default="127.0.0.1", show_default=True, help="Bind address (HTTP transports); use 0.0.0.0 or a LAN IP to serve other devices.")
 @click.option("--port", default=8931, show_default=True, type=int, help="Bind port (HTTP transports).")
 @click.option("--transport", default="streamable-http", show_default=True,
               type=click.Choice(["streamable-http", "sse", "stdio"]))
 @click.option("--auth-key", default=None, envvar="WINPC_AUTH_KEY", help="Bearer token required on HTTP.")
 @click.option("--auth-key-file", default=None, type=click.Path(), help="Read the bearer token from this file.")
-@click.option("--ip-allowlist", default="100.64.0.0/10", show_default=True,
-              help="Comma separated CIDRs allowed to connect (empty = no IP filter).")
+@click.option("--ip-allowlist", default="", show_default=True,
+              help="Comma separated CIDRs allowed to connect (empty = no IP filter; all connections still need the Bearer token).")
 @click.option("--cdp-url", default="http://127.0.0.1:9222", show_default=True,
               help="Chrome DevTools endpoint (browser tools attach here).")
 @click.option("--chrome-path", default=None, envvar="WINPC_CHROME_PATH",
