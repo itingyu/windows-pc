@@ -2,14 +2,16 @@
 
 **一个 MCP 服务、一个端口、一个包**：Windows 桌面操作 + Chrome 浏览器操作，全部 Python。
 
-- **桌面 / 原生应用（20 个工具）** —— `src/windows_pc_mcp/desktop_core/`：内联的 [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) 0.8.5 源码（MIT，保留 LICENSE），包名改写为 `windows_pc_mcp.desktop_core`；`App / DisplayInventory / FileSystem / PowerShell / Snapshot / Screenshot / Click / Type / Scroll / Move / Shortcut / Wait / WaitFor / Scrape / MultiSelect / MultiEdit / Clipboard / Process / Notification / Registry`
-- **Chrome 浏览器（26 个 `browser_*` 工具）** —— `src/windows_pc_mcp/browser/`：**按 Playwright MCP 后端（TypeScript）逐项重写的纯 Python 实现**，不依赖 Node/`@playwright/mcp`。用 Playwright（async）+ CDP 驱动本机 Chrome。
+- **唯一工具模块 `windows_pc_mcp.desktop_core`** —— 桌面 20 工具 + 浏览器 26 工具都在这个包里，统一由 `desktop_core.tools.register_all` 注册。
+- **桌面 / 原生应用（20 个工具）** —— 内联的 [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) 0.8.5 源码（MIT，保留 LICENSE），包名改写为 `windows_pc_mcp.desktop_core`；`App / DisplayInventory / FileSystem / PowerShell / Snapshot / Screenshot / Click / Type / Scroll / Move / Shortcut / Wait / WaitFor / Scrape / MultiSelect / MultiEdit / Clipboard / Process / Notification / Registry`
+- **Chrome 浏览器（26 个 `browser_*` 工具）** —— `src/windows_pc_mcp/desktop_core/browser/`（`desktop_core` 的 `browser` 子包）：**按 Playwright MCP 后端（TypeScript）逐项重写的纯 Python 实现**，不依赖 Node/`@playwright/mcp`。用 Playwright（async）+ CDP 驱动本机 Chrome。
 - **一套架构**：`Runtime`（同一个 lifespan 初始化 Desktop / WatchDog / Analytics / Browser）+ 同一个 `FastMCP` 实例 + 同一套鉴权中间件（Bearer 令牌，可选 IP 白名单，取自 `desktop_core/infrastructure/security.py`）。
 
 ```
 MCP client ── HTTP /mcp (Bearer) ──► windows-pc-mcp (FastMCP, :8931)
-                                      ├─ desktop_core  (20 tools) ── UIA COM / Win32 ──► 桌面、原生应用
-                                      └─ browser       (26 tools) ── CDP 127.0.0.1:9222 ─► Chrome
+                                      └─ desktop_core 模块（46 tools，register_all）
+                                           ├─ 桌面 20 工具 ── UIA COM / Win32 ──► 桌面、原生应用
+                                           └─ browser 子包（26 工具）── CDP 127.0.0.1:9222 ─► Chrome
 ```
 
 > 架构图：`docs/architecture.svg`（渲染版 `docs/architecture.png`）
@@ -21,13 +23,13 @@ src/windows_pc_mcp/
   __main__.py            click CLI：serve [--host --port --auth-key([-file]) --ip-allowlist --cdp-url --chrome-path ...]
   config.py              Settings（默认只绑 127.0.0.1；IP 白名单默认为空）
   security.py            复用桌面中间件搭 HTTP 中间件（Bearer + IP 白名单 + OPTIONS/预检）
-  server.py              Runtime + lifespan（Desktop / WatchDog / Analytics / Browser）+ 注册两组工具
-  desktop_core/          桌面 20 工具源码（内联自 Windows-MCP 0.8.5，MIT；见 LICENSE）
+  server.py              Runtime + lifespan（Desktop / WatchDog / Analytics / Browser）+ 注册全部工具（desktop_core.tools.register_all）
+  desktop_core/          唯一工具模块：桌面 20 工具（内联自 Windows-MCP 0.8.5，MIT；见 LICENSE）
     desktop/ tree/ uia/ powershell/ process/ registry/ vdm/ watchdog/ filesystem/ tools/ infrastructure/
-  browser/               浏览器 26 工具（Python 移植自 Playwright MCP backend）
-    context.py            BrowserContext：CDP 连接 / 自动拉起 Chrome / Tab 同步 / tabs / resize / close
-    tab.py                Tab：叙事式操作、aria 快照(mode="ai")、ref 解析（get_by_ref）、网络/控制台记录、对话框/文件选择器模态
-    tools.py              26 个 browser_* MCP 工具（参数与 Playwright MCP 对齐）
+    browser/             浏览器 26 工具（Python 移植自 Playwright MCP backend）
+      context.py          BrowserContext：CDP 连接 / 自动拉起 Chrome / Tab 同步 / tabs / resize / close
+      tab.py              Tab：叙事式操作、aria 快照(mode="ai")、ref 解析（get_by_ref）、网络/控制台记录、对话框/文件选择器模态
+      tools.py            26 个 browser_* MCP 工具（参数与 Playwright MCP 对齐）
 scripts/install.ps1      pip 安装（默认；`-UseUv` 可选 uv tool）+ 计划任务 + 可选防火墙规则
 scripts/start.ps1        确保 Chrome(CDP) → 启动 windows-pc-mcp（计划任务 / 手动共用）
 docs/                    架构图 svg/png
@@ -96,7 +98,7 @@ curl.exe -sS -o NUL -w "%{http_code}\n" http://127.0.0.1:8931/mcp   # 401（无�
 桌面（`desktop_core/tools/`，名字不变）：
 `App, DisplayInventory, FileSystem, PowerShell, Snapshot, Screenshot, Click, Type, Scroll, Move, Shortcut, Wait, WaitFor, Scrape, MultiSelect, MultiEdit, Clipboard, Process, Notification, Registry`
 
-浏览器（`browser/tools.py`，26 个；参数与 Playwright MCP 对齐）：
+浏览器（`desktop_core/browser/tools.py`，26 个；参数与 Playwright MCP 对齐）：
 
 | 工具 | 作用 / 参数 |
 |:--|:--|
@@ -132,7 +134,7 @@ curl.exe -sS -o NUL -w "%{http_code}\n" http://127.0.0.1:8931/mcp   # 401（无�
 - **网络/控制台**：每个 Tab 用 `page.on("request"/"response"/"requestfailed"/"console")` 记录，均最多 1000 条（网络条目用 `id(request)` 字典 O(1) 查找，满后挤掉最旧）；`network_request(part="body")` 拉响应正文前 5000 字符，`Content-Length > 1 MB` 直接跳过。
 - **串行化**：所有 `browser_*` 调用经 `BrowserContext.lock` 排队执行（多会话/并发调用不会抢同一 Tab）；对话框/文件选择器期间 `browser_tabs`/`browser_resize`/`browser_close` 也会被守卫拦截。
 - **批量**：`browser_batch(steps)` 顺序执行多步后只回一份汇总 + 最终快照（`evaluate` 每步结果截 300 字符）；步骤在开始前全部按签名校验，动作未知/参数不对直接报错不执行。
-- 浏览器工具实现在 `browser/tab.py`（动作）与 `browser/context.py`（连接/标签页）；每个动作末尾自动附上最新页面快照，但快照默认裁剪到 8000 字符（环境变量 `WPC_SNAPSHOT_MAX_CHARS` 可调，`0` 不限），与上一份完全相同时只回 `(unchanged since the previous snapshot; refs above remain valid)`。
+- 浏览器工具实现在 `desktop_core/browser/tab.py`（动作）与 `desktop_core/browser/context.py`（连接/标签页）；每个动作末尾自动附上最新页面快照，但快照默认裁剪到 8000 字符（环境变量 `WPC_SNAPSHOT_MAX_CHARS` 可调，`0` 不限），与上一份完全相同时只回 `(unchanged since the previous snapshot; refs above remain valid)`。
 - `WPC_ACTION_SNAPSHOT=0` 可关掉动作后自动快照（需要时自己调 `browser_snapshot`）；`browser_snapshot(max_chars=0)` 或 `filename` 取完整快照。
 - 默认输出面向省 token：截图落盘 JPEG 60/最长边 1280（`return_mode="inline"` 才进上下文）、console 取最后 50 条、network 取最后 30 条。
 - `browser_fill_form` 的 `slider` 用 `evaluate` 设值并派发 `input`/`change`；关闭非当前标签页不会切走当前标签页。

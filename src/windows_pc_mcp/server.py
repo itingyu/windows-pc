@@ -1,8 +1,9 @@
 """windows_pc_mcp.server — one FastMCP app over the unified Runtime.
 
-Desktop tools come from :mod:`windows_pc_mcp.desktop_core` (vendored Windows-MCP
-source), browser tools from :mod:`windows_pc_mcp.browser` (Python port of the
-Playwright MCP backend). Both are registered on the same FastMCP instance and
+All tools live in one module, :mod:`windows_pc_mcp.desktop_core`: the desktop
+tools (vendored Windows-MCP source) plus its ``browser`` subpackage (Python port
+of the Playwright MCP backend). Both groups are registered through the single
+``desktop_core.tools.register_all`` entry point on the same FastMCP instance and
 share one lifespan, one security middleware chain and one settings object.
 """
 from __future__ import annotations
@@ -14,9 +15,8 @@ from typing import Any
 
 from fastmcp import FastMCP
 
-from .browser.context import BrowserContext
-from .browser.tools import register_browser_tools
 from .config import Settings
+from .desktop_core.browser.context import BrowserContext
 
 INSTRUCTIONS = (
     "Windows PC MCP server. It exposes two tool groups on one endpoint: "
@@ -92,16 +92,14 @@ def create_app(settings: Settings) -> FastMCP:
     exclude = {t.strip() for t in settings.exclude_tools if t and t.strip()}
     scope = _ToolScope(mcp, exclude=exclude, brief=settings.brief_tools)
 
-    if tools_mode in ("all", "desktop"):
-        from .desktop_core.tools import register_all
+    from .desktop_core.tools import register_all
 
-        register_all(
-            scope,
-            get_desktop=lambda: runtime.desktop,
-            get_analytics=lambda: runtime.analytics,
-        )
-    if tools_mode in ("all", "browser"):
-        register_browser_tools(scope, get_context=lambda: runtime.browser)
+    register_all(
+        scope,
+        get_desktop=(lambda: runtime.desktop) if tools_mode in ("all", "desktop") else None,
+        get_analytics=lambda: runtime.analytics,
+        get_browser=(lambda: runtime.browser) if tools_mode in ("all", "browser") else None,
+    )
     return mcp
 
 

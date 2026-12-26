@@ -14,6 +14,7 @@ from windows_pc_mcp.desktop_core.tools import (
     shell,
     snapshot,
 )
+from windows_pc_mcp.desktop_core.browser.tools import register_browser_tools
 
 _MODULES = [
     app,
@@ -31,12 +32,16 @@ _MODULES = [
 ]
 
 
-def register_all(mcp, *, get_desktop, get_analytics):
-    """Register every tool module on *mcp*.
+def register_all(mcp, *, get_desktop=None, get_analytics=None, get_browser=None):
+    """Register every tool module on *mcp* — desktop (20) and browser (26).
 
-    *get_desktop* and *get_analytics* are zero-arg callables that return the
-    current ``Desktop`` and ``PostHogAnalytics`` instances (resolved lazily so
-    that tools can be registered before ``lifespan`` initializes the singletons).
+    *get_desktop*, *get_analytics* and *get_browser* are zero-arg callables that
+    return the current ``Desktop`` / ``PostHogAnalytics`` / ``BrowserContext``
+    instances (resolved lazily so tools can be registered before ``lifespan``
+    initializes the singletons). Pass ``None`` for a group to skip it (``--tools``).
     """
-    for mod in _MODULES:
-        mod.register(mcp, get_desktop=get_desktop, get_analytics=get_analytics)
+    if get_desktop is not None:
+        for mod in _MODULES:
+            mod.register(mcp, get_desktop=get_desktop, get_analytics=get_analytics)
+    if get_browser is not None:
+        register_browser_tools(mcp, get_context=get_browser)
