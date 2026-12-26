@@ -4,8 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 DEFAULT_HOST = "127.0.0.1"
-DEFAULT_PORT = 8931
-DEFAULT_CDP_URL = "http://127.0.0.1:9222"
+DEFAULT_PORT = 47831
+DEFAULT_CDP_URL = "http://127.0.0.1:47822"
 DEFAULT_IP_ALLOWLIST: tuple[str, ...] = ()
 
 

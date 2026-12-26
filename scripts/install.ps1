@@ -1,26 +1,28 @@
-<#
+﻿<#
   windows-pc-mcp · install.ps1
-  - installs this repo with pip (default; console script windows-pc-mcp) or optionally as a uv tool (-UseUv)
-  - registers scheduled task "WindowsPCMCP" (logon, interactive desktop session)
-  - optionally adds a firewall rule: TCP <Port> inbound only from <AllowCidr>
-  Run in an elevated PowerShell:
-    powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-  Examples:
-    .\install.ps1                              # local only (127.0.0.1), no firewall rule
-    .\install.ps1 -BindHost 0.0.0.0 -AllowCidr 192.168.1.0/24   # LAN clients only
+  Default: pip-install this repo for the current user. No admin rights, no auto-start,
+  no firewall changes, no system-level anything.
+  Optional (only when you ask for them):
+    -AutoStart           register a per-user logon scheduled task (no admin normally)
+    -FirewallRule        add an inbound TCP rule for -Port (needs an elevated shell + -AllowCidr)
+    -UseUv               use `uv tool install` instead of pip
 #>
 param(
+  [string]$RepoPath = '',
   [string]$BindHost = '127.0.0.1',
-  [int]$Port = 8931,
+  [int]$Port = 47831,
+  [int]$CdpPort = 47822,
   [string]$AllowCidr = '',
   [string]$TaskName = 'WindowsPCMCP',
-  [string]$RepoPath = '',
-  [string]$ToolSet = 'all',
-  [string]$ExcludeTools = '',
+  [string]$DataDir = (Join-Path $env:USERPROFILE 'windows-pc'),
+  [string]$ToolSet = 'all',        # all | browser | desktop
+  [string]$ExcludeTools = '',      # comma separated tool names to leave out
   [switch]$BriefTools,
   [switch]$UseUv,
-  [switch]$SkipInstall,
-  [switch]$SkipTasks
+  [switch]$NoAuth,
+  [switch]$AutoStart,
+  [switch]$FirewallRule,
+  [switch]$SkipInstall
 )
 $ErrorActionPreference = 'Stop'
 function Test-PythonExe([string]$exe) {
@@ -28,8 +30,7 @@ function Test-PythonExe([string]$exe) {
   try { & $exe -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 2)" 2>$null; return ($LASTEXITCODE -eq 0) } catch { return $false }
 }
 function Find-Python {
-  # Any Python 3.12+ works (python.org, Store, Anaconda, ...); also tries the Windows py launcher.
-  foreach ($n in @('python','python3')) {
+  foreach ($n in @('python', 'python3')) {
     $c = Get-Command $n -ErrorAction SilentlyContinue
     if ($c -and (Test-PythonExe $c.Source)) { return $c.Source }
   }
@@ -46,70 +47,71 @@ function Find-Python {
 if (-not $RepoPath) { $RepoPath = Split-Path -Parent $PSScriptRoot }
 $startScript = Join-Path $RepoPath 'scripts\start.ps1'
 if (-not (Test-Path $startScript)) { throw "start.ps1 not found: $startScript" }
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$pyExe = Find-Python
+if (-not $pyExe) { throw 'Python 3.12+ not found (tried python, python3, py -3). Install Python first, then re-run.' }
 
 if (-not $SkipInstall) {
-  $pyExe = Find-Python
-  if (-not $pyExe) { throw 'Python 3.12+ not found (tried python, python3, py -3). Install it from python.org or your package manager, then re-run.' }
-
   if ($UseUv) {
-    $uvPath = $null
-    $uvCmd = Get-Command uv -ErrorAction SilentlyContinue
-    if ($uvCmd) { $uvPath = $uvCmd.Source }
-    if (-not $uvPath) {
-      $direct = Join-Path (Split-Path $pyExe) 'Scripts\uv.exe'
-      if (Test-Path $direct) { $uvPath = $direct }
-    }
-    if (-not $uvPath) {
-      "== pip install uv (because -UseUv was given)"
-      & $pyExe -m pip install --quiet -U uv
-      $cands = @((Join-Path (Split-Path $pyExe) 'Scripts\uv.exe'))
-      $cands += @(Get-ChildItem "$env:APPDATA\Python\*\Scripts\uv.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-      $uvPath = ($cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1)
-    }
-    if (-not $uvPath) { throw 'uv not found. Install uv or omit -UseUv to use pip.' }
+    $uvPath = (Get-Command uv -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (-not $uvPath) { $d = Join-Path (Split-Path $pyExe) 'Scripts\uv.exe'; if (Test-Path $d) { $uvPath = $d } }
+    if (-not $uvPath) { & $pyExe -m pip install --quiet -U uv; $d = Join-Path (Split-Path $pyExe) 'Scripts\uv.exe'; if (Test-Path $d) { $uvPath = $d } }
+    if (-not $uvPath) { throw 'uv not found; omit -UseUv to use pip.' }
     "== uv tool install $RepoPath"
     & $uvPath tool install --force $RepoPath
     if ($LASTEXITCODE -ne 0) { throw 'uv tool install failed' }
   } else {
     "== pip install $RepoPath  (python: $pyExe)"
     & $pyExe -m pip install --quiet --upgrade $RepoPath
-    if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
+    if ($LASTEXITCODE -ne 0 -and -not $isAdmin) {
+      "== retry with --user (non-admin)"
+      & $pyExe -m pip install --quiet --upgrade --user $RepoPath
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'pip install failed (if this is a system Python, pass -UseUv or install per-user).' }
   }
 }
 
-if (-not $SkipTasks) {
-  "== scheduled task $TaskName (at logon, interactive session)"
-  $exePath = ''
-  if (-not $UseUv) {
-    try {
-      $sd = & $pyExe -c "import sysconfig; print(sysconfig.get_path('scripts'))" 2>$null | Select-Object -First 1
-      $cand = Join-Path ("$sd".Trim()) 'windows-pc-mcp.exe'
-      if (Test-Path $cand) { $exePath = $cand }
-    } catch {}
-  }
-  $taskArgs = '-BindHost ' + $BindHost + ' -Port ' + $Port
-  if ($exePath) { $taskArgs += ' -ExePath "' + $exePath + '"' }
-  if ($AllowCidr) { $taskArgs += ' -AllowCidr ' + $AllowCidr }
-  if ($ToolSet -and $ToolSet -ne 'all') { $taskArgs += ' -ToolSet ' + $ToolSet }
-  if ($ExcludeTools) { $taskArgs += ' -ExcludeTools "' + $ExcludeTools + '"' }
-  if ($BriefTools) { $taskArgs += ' -BriefTools' }
-  $tr = 'powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $startScript + '" ' + $taskArgs
-  & schtasks /create /tn $TaskName /tr $tr /sc onlogon /it /f
+$argsBase = "-BindHost $BindHost -Port $Port -CdpPort $CdpPort"
+if ($AllowCidr) { $argsBase += " -AllowCidr $AllowCidr" }
+if ($ToolSet -and $ToolSet -ne 'all') { $argsBase += " -ToolSet $ToolSet" }
+if ($ExcludeTools) { $argsBase += " -ExcludeTools `"$ExcludeTools`"" }
+if ($BriefTools) { $argsBase += ' -BriefTools' }
+if ($NoAuth) { $argsBase += ' -NoAuth' }
+$manual = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $startScript + '" ' + $argsBase
 
-  if ($AllowCidr) {
-    "== firewall: TCP $Port inbound from $AllowCidr only"
+if ($AutoStart) {
+  "== logon task $TaskName (optional; per-user, interactive session)"
+  # Task actions are limited to 261 chars: run a tiny per-user launcher .cmd instead of the full command line.
+  New-Item -ItemType Directory -Force $DataDir | Out-Null
+  $launcher = Join-Path $DataDir 'start-launcher.cmd'
+  $line = '@echo off
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $startScript + '" ' + $argsBase + "
+"
+  [IO.File]::WriteAllText($launcher, $line, [Text.Encoding]::ASCII)
+  $tr = 'cmd.exe /c "' + $launcher + '"'
+  & schtasks /create /tn $TaskName /tr $tr /sc onlogon /it /f
+  if ($LASTEXITCODE -eq 0) { & schtasks /run /tn $TaskName | Out-Null; "== started through the task" }
+  else { "WARN: could not register the task (non-admin shell?). Start it manually: $manual" }
+} else {
+  "== auto-start: not set up (optional - pass -AutoStart to register a logon task)"
+}
+
+if ($FirewallRule) {
+  if (-not $AllowCidr) { "WARN: -FirewallRule needs -AllowCidr <cidr>; skipped" }
+  elseif (-not $isAdmin) { "WARN: firewall needs an elevated shell; skipped (network can be limited by network settings instead)" }
+  else {
+    "== firewall: TCP $Port inbound from $AllowCidr only (optional)"
     & netsh advfirewall firewall delete rule name=$TaskName | Out-Null
     & netsh advfirewall firewall add rule name=$TaskName dir=in action=allow protocol=TCP localport=$Port remoteip=$AllowCidr | Out-Null
-  } else {
-    "== no firewall rule (AllowCidr empty; keep traffic local or restrict it yourself)"
   }
-
-  "== start"
-  & schtasks /run /tn $TaskName
+} else {
+  "== firewall: untouched (optional -FirewallRule -AllowCidr <cidr>, elevated shell only)"
 }
 
 ""
 "Done."
 "MCP endpoint : http://${BindHost}:${Port}/mcp   (Authorization: Bearer <key>)"
-"Key file     : $env:USERPROFILE\windows-pc\key.txt   (created by start.ps1)"
-"Log          : $env:USERPROFILE\windows-pc\server.log"
+"Start        : $manual"
+"Stop         : powershell -NoProfile -ExecutionPolicy Bypass -File ""$(Join-Path $RepoPath 'scripts\stop.ps1')"" -Port $Port -CdpPort $CdpPort"
+"Uninstall    : powershell -NoProfile -ExecutionPolicy Bypass -File ""$(Join-Path $RepoPath 'scripts\uninstall.ps1')"""
+"Data         : %USERPROFILE%\windows-pc  (key.txt, server.log, Chrome profile in %LOCALAPPDATA%\windows-pc-mcp)"

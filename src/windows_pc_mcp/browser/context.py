@@ -37,7 +37,7 @@ def find_chrome() -> str | None:
 class BrowserContext:
     """Owns the Playwright connection to Chrome (via CDP) and the Tab wrappers."""
 
-    def __init__(self, cdp_url: str = "http://127.0.0.1:9222", chrome_path: str | None = None,
+    def __init__(self, cdp_url: str = "http://127.0.0.1:47822", chrome_path: str | None = None,
                  chrome_profile: str | None = None, auto_launch: bool = True) -> None:
         self.cdp_url = cdp_url.rstrip("/")
         self.chrome_path = chrome_path
@@ -60,7 +60,7 @@ class BrowserContext:
         if not exe:
             raise BrowserError("Chrome not found; set WINPC_CHROME_PATH or --chrome-path")
         os.makedirs(self.chrome_profile, exist_ok=True)
-        port = urlparse(self.cdp_url).port or 9222
+        port = urlparse(self.cdp_url).port or 47822
         flags = 0
         for attr in ("DETACHED_PROCESS", "CREATE_NEW_PROCESS_GROUP"):
             flags |= getattr(subprocess, attr, 0)

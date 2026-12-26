@@ -1,4 +1,4 @@
-<#
+﻿<#
   windows-pc-mcp · start.ps1
   1) ensure Chrome is running in this desktop session with CDP on 127.0.0.1:<CdpPort>
   2) start the unified MCP server (desktop 20 + browser 26 tools) on <BindHost>:<Port>
@@ -8,8 +8,8 @@
 param(
   [string]$BindHost = '127.0.0.1',
   [string]$AllowCidr = '',
-  [int]$Port = 8931,
-  [int]$CdpPort = 9222,
+  [int]$Port = 47831,
+  [int]$CdpPort = 47822,
   [string]$ChromeProfile = (Join-Path $env:LOCALAPPDATA 'windows-pc-mcp\chrome-profile'),
   [string]$DataDir = (Join-Path $env:USERPROFILE 'windows-pc'),
   [string]$ChromePath = '',
@@ -17,7 +17,9 @@ param(
   [string]$KeyFile = '',
   [string]$ToolSet = 'all',        # all | browser | desktop
   [string]$ExcludeTools = '',      # comma separated tool names to leave out
-  [switch]$BriefTools              # shorten tool descriptions (fewer tokens)
+  [switch]$BriefTools,             # shorten tool descriptions (fewer tokens)
+  [switch]$NoAuth,                 # disable HTTP auth (open endpoint; loopback or trusted network only)
+  [switch]$ForcePython             # ignore any installed console exe, run `python -m windows_pc_mcp`
 )
 $ErrorActionPreference = 'Continue'
 function Test-PythonExe([string]$exe) {
@@ -65,7 +67,8 @@ Log "cdp up=$cdpUp; starting windows-pc-mcp on ${BindHost}:$Port"
 # --- 2. unified MCP server ---------------------------------------------------
 $exe = $null
 if ($ExePath -and (Test-Path $ExePath)) { $exe = $ExePath }
-if (-not $exe) {
+if ($ForcePython) { $exe = $null }
+if (-not $exe -and -not $ForcePython) {
   foreach ($c in @((Join-Path $env:USERPROFILE '.local\bin\windows-pc-mcp.exe'), (Get-Command windows-pc-mcp -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }))) {
     if ($c -and (Test-Path $c)) { $exe = $c; break }
   }
@@ -75,11 +78,13 @@ if (-not $exe) {
   # pip-installed console script sitting next to the Python interpreter, else `python -m windows_pc_mcp`
   $pyExe = Find-Python
   if ($pyExe) {
+    if (-not $ForcePython) {
     try {
       $sd = & $pyExe -c "import sysconfig; print(sysconfig.get_path('scripts'))" 2>$null | Select-Object -First 1
       $cand = Join-Path ("$sd".Trim()) 'windows-pc-mcp.exe'
       if (Test-Path $cand) { $exe = $cand }
     } catch {}
+    }
     if (-not $exe) {
       & $pyExe -c "import windows_pc_mcp" 2>$null
       if ($LASTEXITCODE -ne 0) {
@@ -94,22 +99,23 @@ if (-not $exe) {
 }
 
 if (-not $KeyFile) { $KeyFile = Join-Path $DataDir 'key.txt' }
-if (-not (Test-Path $KeyFile)) {
+if (-not $NoAuth -and -not (Test-Path $KeyFile)) {
   $bytes = New-Object byte[] 16
   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   $hex = ($bytes | ForEach-Object { $_.ToString('x2') }) -join ''
   Set-Content -Path $KeyFile -Value $hex -Encoding ASCII
   Log "created auth key file: $KeyFile"
 }
-$key = (Get-Content $KeyFile -Raw).Trim()
+$key = if ($NoAuth) { '' } else { (Get-Content $KeyFile -Raw).Trim() }
 
-$srvArgs = @('serve', '--host', $BindHost, '--port', "$Port", '--auth-key-file', $KeyFile,
+$srvArgs = @('serve', '--host', $BindHost, '--port', "$Port",
              '--cdp-url', "http://127.0.0.1:$CdpPort", '--chrome-profile', $ChromeProfile)
 if ($AllowCidr) { $srvArgs += @('--ip-allowlist', $AllowCidr) }
 if ($ChromePath) { $srvArgs += @('--chrome-path', $ChromePath) }
 if ($ToolSet) { $srvArgs += @('--tools', $ToolSet) }
 if ($ExcludeTools) { $srvArgs += @('--exclude-tools', $ExcludeTools) }
 if ($BriefTools) { $srvArgs += '--brief-tools' }
+if ($NoAuth) { $srvArgs += '--no-auth' } else { $srvArgs += @('--auth-key-file', $KeyFile) }
 if ($exe) {
   Log "using $exe"
   & $exe @srvArgs *>> $log
